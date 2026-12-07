@@ -1,6 +1,6 @@
 # Social Saver
 
-**Save Your Favorite Moments.** Website untuk menyimpan video dan foto dari postingan **publik** Instagram, TikTok, dan Pinterest: tempel link → lihat preview → unduh file asli.
+**Save Your Favorite Moments.** Website untuk menyimpan video dan foto dari postingan **publik** Instagram, TikTok, Pinterest, dan YouTube: tempel link → lihat preview → unduh file asli (atau audionya saja).
 
 Tema Black & Pink · Next.js (App Router) + TypeScript + Tailwind CSS · Python (yt-dlp) · siap di-deploy ke Vercel.
 
@@ -18,6 +18,9 @@ Tema Black & Pink · Next.js (App Router) + TypeScript + Tailwind CSS · Python 
 | Pinterest | Pin video | ✅ MP4 kualitas terbaik dengan audio |
 | Pinterest | Pin gambar | ✅ file asli ukuran penuh (bukan crop/resize) |
 | Pinterest | Pin yang menyematkan YouTube/Vimeo | ❌ tidak didukung |
+| YouTube | Video & Shorts (diuji 7 Des 2026) | ✅ MP4 H.264 + audio AAC asli, digabung saat diunduh tanpa encode ulang; hingga 1080p (batas `MAX_MEDIA_MB` per file) |
+| YouTube | Audio saja (diuji 7 Des 2026) | ✅ M4A AAC asli (tanpa encode ulang) atau MP3 |
+| YouTube | Video privat, khusus member, batas umur, berbayar, live | ❌ ditolak dengan pesan jelas (tanpa login/cookie) |
 | Semua | Video → audio (MP3 / M4A) | ✅ MP3 (LAME VBR) atau M4A audio asli tanpa encode ulang |
 
 Detail & bukti: [`docs/TESTING.md`](docs/TESTING.md). Arsitektur & alasan teknis: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
@@ -29,11 +32,12 @@ Detail & bukti: [`docs/TESTING.md`](docs/TESTING.md). Arsitektur & alasan teknis
 | Bagian | Lokasi | Runtime |
 |---|---|---|
 | UI | `app/`, `components/` | Next.js |
-| Resolver Instagram & Pinterest | `api/resolve.py`, `api/_lib/` | Vercel Python Function + yt-dlp |
+| Resolver Instagram, Pinterest & YouTube | `api/resolve.py`, `api/_lib/` (`youtube.py`) | Vercel Python Function + yt-dlp |
 | Resolver TikTok | `app/api/tiktok/route.ts`, `lib/server/tiktok.ts` | Node |
 | Proxy media (streaming, Range) | `app/api/media/route.ts` | Node |
 | ZIP streaming | `app/api/zip/route.ts` | Node |
 | Video → audio (ffmpeg) | `app/api/audio/route.ts`, `lib/server/audio.ts` | Node + `ffmpeg-static` |
+| Gabung video + audio YouTube (ffmpeg, tanpa encode ulang) | `app/api/media/route.ts`, `lib/server/merge.ts` | Node + `ffmpeg-static` |
 | Kontrak API (types) | `lib/types.ts` | — |
 
 ## Menjalankan secara lokal
@@ -69,7 +73,8 @@ Lihat [`.env.example`](.env.example).
 |---|---|---|
 | `MEDIA_TOKEN_SECRET` | ✅ | Secret HMAC (≥ 32 karakter) untuk token media. Dipakai Python **dan** Node. |
 | `MEDIA_TOKEN_TTL_SECONDS` | | Masa berlaku token (default 3600). |
-| `MAX_MEDIA_MB`, `MAX_ZIP_MB`, `MAX_ZIP_ITEMS` | | Batas ukuran (default 250 MB / 300 MB / 20 file). |
+| `MAX_MEDIA_MB`, `MAX_ZIP_MB`, `MAX_ZIP_ITEMS` | | Batas ukuran (default 250 MB / 300 MB / 20 file). Untuk YouTube, kualitas yang (video + audio) melebihi `MAX_MEDIA_MB` tidak ditawarkan. |
+| `MERGE_TIMEOUT_SECONDS` | | Batas waktu menggabungkan video + audio YouTube (default 280, di bawah batas 300 s Vercel). |
 | `RATE_LIMIT_RESOLVE_PER_MIN`, `RATE_LIMIT_MEDIA_PER_MIN`, `RATE_LIMIT_ZIP_PER_MIN` | | Rate limit per IP. |
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | | Rate limit terdistribusi (disarankan untuk produksi). |
 | `PYTHON_API_URL` | | **Hanya lokal.** Jangan di-set di Vercel. |
@@ -82,15 +87,17 @@ Lihat [`.env.example`](.env.example).
    ```bash
    BASE_URL=https://<preview>.vercel.app npm run test:live -- <url-reel-ig> <url-video-tiktok>
    ```
-4. Promote ke Production hanya setelah uji di atas lulus. IP datacenter bisa diperlakukan berbeda oleh Instagram/TikTok — bila diblokir, lihat opsi worker di `docs/ARCHITECTURE.md`.
+4. Promote ke Production hanya setelah uji di atas lulus. IP datacenter bisa diperlakukan berbeda oleh Instagram/TikTok/YouTube — bila diblokir, lihat opsi worker di `docs/ARCHITECTURE.md`.
+
+> Proyek Vercel `save-vid` saat ini **tidak tersambung ke GitHub**: push ke `main` tidak men-deploy apa pun. Deploy dilakukan dari folder ini dengan Vercel CLI — `vercel deploy` (preview), lalu `vercel deploy --prod`. Situs ini tidak memakai service worker, jadi setiap pengunjung (termasuk di HP) langsung mendapat versi terbaru setelah deploy production.
 
 ## Struktur folder
 
 ```
-api/                 Vercel Python Function (resolver Instagram) + _lib (validasi, token, rate limit, yt-dlp)
+api/                 Vercel Python Function (resolver Instagram, Pinterest, YouTube) + _lib (validasi, token, rate limit, yt-dlp)
 app/                 Halaman & route handler Next.js (media, zip, tiktok)
 components/          UI reusable (ui/, layout/, home/, downloader/)
-lib/                 Types, validasi URL klien, API client, server utils (token, allowlist, upstream, tiktok)
+lib/                 Types, validasi URL klien, API client, server utils (token, allowlist, upstream, tiktok, merge)
 tests/               Vitest (unit, integration, components, fixtures)
 tests_py/            pytest
 shared/              Vektor uji token lintas bahasa
@@ -100,4 +107,4 @@ docs/                Arsitektur & pengujian
 
 ## Pemeliharaan
 
-Platform sering berubah. Jika ekstraksi Instagram gagal massal: perbarui `yt-dlp` di `requirements.txt`, jalankan `npm run test:py` dan uji live, lalu deploy. Jika struktur halaman TikTok berubah, sesuaikan `lib/server/tiktok.ts` (+ fixture di `tests/fixtures/tiktok.ts`).
+Platform sering berubah. Jika ekstraksi Instagram, Pinterest atau YouTube gagal massal: perbarui `yt-dlp` di `requirements.txt`, jalankan `npm run test:py` dan uji live, lalu deploy. Jika struktur halaman TikTok berubah, sesuaikan `lib/server/tiktok.ts` (+ fixture di `tests/fixtures/tiktok.ts`).

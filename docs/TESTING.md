@@ -32,6 +32,24 @@ Dijalankan dari mesin developer (IP residensial) terhadap postingan publik. **Be
 | Range request (seek video) | ✅ 206 Partial Content |
 | Token dimodifikasi / hotlink lintas situs / Origin asing | ✅ ditolak (400 / 403 / 403) |
 
+## Uji nyata YouTube (lokal, 7 Des 2026)
+
+Dari mesin developer (IP residensial), `npm run dev`, video Creative Commons "Big Buck Bunny" (`aqz-KE-bpKQ`, 10:35, 1080p60).
+
+| Kasus | Hasil |
+|---|---|
+| Resolve `https://youtu.be/aqz-KE-bpKQ?si=…` | ✅ 1,6 s; MP4 720p60 / 480p / 360p / 240p ditawarkan; 1080p60 (255 MB) tidak ditawarkan karena di atas batas 250 MB, dan disebut di *notice* |
+| Thumbnail | ✅ `maxresdefault.jpg` (diperiksa ada), JPEG |
+| Unduh tanpa rentang (versi pertama) | ❌ 360p butuh 280 s dan terpotong di 9:07 oleh timeout: YouTube membatasi kecepatan request satu file utuh → diperbaiki dengan membaca per 10 MB |
+| MP4 360p (digabung) | ✅ 28,5 MB dalam 6,8 s; H.264 640×360 + AAC stereo; durasi penuh |
+| MP4 720p60 (digabung) | ✅ 160,7 MB dalam 49,9 s; H.264 1280×720 60 fps + AAC; durasi penuh; decode seluruh file tanpa error |
+| Audio MP3 & M4A | ✅ durasi penuh, suara terukur (bukan hening); M4A = AAC asli tanpa encode ulang |
+| Nama file | ✅ `socialsaver_youtube_aqz-KE-bpKQ_720p60.mp4`; audio tanpa label kualitas (`…_aqz-KE-bpKQ.mp3`) |
+| Link channel / playlist / pencarian | ✅ ditolak dengan pesan jelas (juga di validasi klien) |
+| Tampilan (desktop & 375 px) | ✅ link YouTube terdeteksi otomatis, pilihan kualitas, tombol MP4/MP3/M4A, tanpa error console |
+
+Tes otomatis penggabungan memakai ffmpeg asli pada file kecil berbentuk seperti stream YouTube (`tests/integration/youtube-merge.test.ts`), termasuk stream yang putus di tengah (unduhan harus gagal, bukan berhenti seolah selesai).
+
 Catatan: header `Content-Length` saat ini tidak diteruskan oleh server Next.js lokal untuk respons streaming (unduhan tetap utuh; browser hanya tidak menampilkan persentase). Periksa ulang di Vercel.
 
 ## Uji setelah deploy preview Vercel

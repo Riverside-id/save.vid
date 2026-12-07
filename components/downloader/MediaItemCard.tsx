@@ -25,6 +25,8 @@ export function MediaItemCard({ item, total }: { item: MediaItem; total: number 
   const duration = formatDuration(item.durationSeconds);
   const isVideo = item.kind === "video";
   const aspect = item.width && item.height ? `${item.width} / ${item.height}` : isVideo ? "9 / 16" : "4 / 5";
+  // Joined while downloading (YouTube): nothing to stream into a player, so no in-page preview.
+  const canPlay = isVideo && variant !== null && !variant.merged;
 
   // Audio is taken from a variant that can carry sound (video-only renditions can't).
   const audioSource = isVideo ? (item.variants.find((v) => v.hasAudio !== false) ?? null) : null;
@@ -55,7 +57,7 @@ export function MediaItemCard({ item, total }: { item: MediaItem; total: number 
   return (
     <article className="flex animate-fade-up flex-col overflow-hidden rounded-2xl bg-canvas/60 ring-1 ring-line transition-shadow hover:ring-line-strong">
       <div className="relative max-h-[28rem] w-full overflow-hidden bg-black" style={{ aspectRatio: aspect }}>
-        {isVideo && playing && variant ? (
+        {canPlay && playing && variant ? (
           <video
             className="size-full object-contain"
             src={mediaUrl(variant.token)}
@@ -81,7 +83,7 @@ export function MediaItemCard({ item, total }: { item: MediaItem; total: number 
           </div>
         )}
 
-        {isVideo && !playing && variant ? (
+        {canPlay && !playing ? (
           <button
             type="button"
             onClick={() => setPlaying(true)}

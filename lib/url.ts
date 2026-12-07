@@ -23,6 +23,19 @@ const PINTEREST_SHORT_HOSTS = new Set(["pin.it"]);
 const PINTEREST_HOST_RE =
   /^(?:[a-z]{2,3}\.)?pinterest\.(?:com|fr|de|ch|jp|cl|ca|it|co\.uk|nz|ru|com\.au|at|pt|co\.kr|es|com\.mx|dk|ph|th|com\.uy|co|nl|info|kr|ie|vn|com\.vn|ec|mx|in|pe|co\.at|hu|co\.in|co\.nz|id|com\.ec|com\.py|tw|be|uk|com\.bo|com\.pe)$/;
 const PIN_RE = /^\/pin\/(?:[A-Za-z0-9_-]+--)?(\d{5,25})(?:\/[A-Za-z0-9_-]*)*\/?$/;
+const YOUTUBE_HOSTS = new Set([
+  "youtube.com",
+  "www.youtube.com",
+  "m.youtube.com",
+  "music.youtube.com",
+  "youtube-nocookie.com",
+  "www.youtube-nocookie.com",
+]);
+const YOUTUBE_SHORT_HOSTS = new Set(["youtu.be", "www.youtu.be"]);
+const YT_ID_RE = /^[A-Za-z0-9_-]{11}$/;
+/** /shorts/<id>, /embed/<id>, /live/<id>, /v/<id> — "watch" is handled through its `v` parameter. */
+const YT_PATH_RE = /^\/(shorts|embed|live|v)\/([A-Za-z0-9_-]{11})\/?$/;
+const YT_SHORT_RE = /^\/([A-Za-z0-9_-]{11})\/?$/;
 const PIN_IT_RE = /^\/([A-Za-z0-9]{4,20})\/?$/;
 
 const IG_SHORTCODE = "[A-Za-z0-9_-]{5,64}";
@@ -44,6 +57,7 @@ export function detectPlatform(input: string): Platform | null {
   if (INSTAGRAM_HOSTS.has(host)) return "instagram";
   if (TIKTOK_HOSTS.has(host) || TIKTOK_SHORT_HOSTS.has(host)) return "tiktok";
   if (PINTEREST_HOST_RE.test(host) || PINTEREST_SHORT_HOSTS.has(host)) return "pinterest";
+  if (YOUTUBE_HOSTS.has(host) || YOUTUBE_SHORT_HOSTS.has(host)) return "youtube";
   return null;
 }
 
@@ -61,7 +75,7 @@ function parseLoose(input: string): URL | null {
 
 export function checkUrl(input: string): UrlCheck {
   const trimmed = input.trim();
-  if (!trimmed) return { ok: false, reason: "empty", message: "Paste a link to an Instagram, TikTok or Pinterest post." };
+  if (!trimmed) return { ok: false, reason: "empty", message: "Paste a link to an Instagram, TikTok, Pinterest or YouTube post." };
   if (trimmed.length > MAX_URL_LENGTH) return { ok: false, reason: "too-long", message: "That link is too long." };
 
   const url = parseLoose(trimmed);
@@ -129,18 +143,49 @@ export function checkUrl(input: string): UrlCheck {
     return { ok: false, reason: "unsupported-path", message: "That pin.it short link looks incomplete." };
   }
 
-  return { ok: false, reason: "unsupported-host", message: "Only Instagram, TikTok and Pinterest links are supported." };
+  if (YOUTUBE_HOSTS.has(host) || YOUTUBE_SHORT_HOSTS.has(host)) return checkYouTube(host, path, url.searchParams);
+
+  return { ok: false, reason: "unsupported-host", message: "Only Instagram, TikTok, Pinterest and YouTube links are supported." };
+}
+
+/** Mirrors `_parse_youtube` in api/_lib/urls.py: the canonical URL keeps only the video id. */
+function checkYouTube(host: string, path: string, query: URLSearchParams): UrlCheck {
+  const video = (id: string, type: LinkType): UrlCheck => ({
+    ok: true,
+    platform: "youtube",
+    kind: "post",
+    type,
+    canonical: `https://www.youtube.com/watch?v=${id}`,
+  });
+  if (YOUTUBE_SHORT_HOSTS.has(host)) {
+    const m = YT_SHORT_RE.exec(path);
+    return m ? video(m[1]!, "video") : { ok: false, reason: "unsupported-path", message: "That youtu.be link looks incomplete." };
+  }
+  if (path.replace(/\/+$/, "") === "/watch") {
+    const ids = query.getAll("v");
+    if (ids.length === 1 && YT_ID_RE.test(ids[0]!)) return video(ids[0]!, "video");
+    return { ok: false, reason: "unsupported-path", message: "That YouTube link doesn't contain a valid video ID." };
+  }
+  const m = YT_PATH_RE.exec(path);
+  if (m) return video(m[2]!, m[1] === "shorts" ? "reel" : "video");
+  return {
+    ok: false,
+    reason: "unsupported-path",
+    message: "Use a link to a single YouTube video or Short. Channels, playlists and search pages are not supported.",
+  };
 }
 
 const LINK_LABEL: Record<Platform, Record<LinkType, string>> = {
   instagram: { reel: "Instagram Reel", post: "Instagram post", video: "Instagram video", photo: "Instagram photo", pin: "Instagram post", "short-link": "Instagram link" },
   tiktok: { reel: "TikTok video", post: "TikTok post", video: "TikTok video", photo: "TikTok photo post", pin: "TikTok post", "short-link": "TikTok short link" },
   pinterest: { reel: "Pinterest pin", post: "Pinterest pin", video: "Pinterest pin", photo: "Pinterest pin", pin: "Pinterest pin", "short-link": "Pinterest short link" },
+  // Shorts are reported as "reel" (vertical short video).
+  youtube: { reel: "YouTube Short", post: "YouTube video", video: "YouTube video", photo: "YouTube video", pin: "YouTube video", "short-link": "YouTube link" },
 };
 
 export type LinkDetection =
   | { state: "empty" }
-  /** Not an Instagram/TikTok link (or not a link at all). */
+  /** Not a link to a supported platform (or not a link at all). */
   | { state: "unknown"; message: string }
   /** Right platform, but not (yet) a link to a single post — e.g. still typing, or a profile URL. */
   | { state: "partial"; platform: Platform; message: string }

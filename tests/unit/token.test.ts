@@ -33,5 +33,18 @@ describe("media tokens", () => {
   it("rejects payloads with the wrong shape even when signed", () => {
     const t = signToken(secret, { ...payload, v: 2 } as unknown as MediaTokenPayload);
     expect(verifyToken(t, secret, 0)).toEqual({ ok: false, reason: "invalid-payload" });
+    const badAudio = signToken(secret, { ...payload, a: 42 } as unknown as MediaTokenPayload);
+    expect(verifyToken(badAudio, secret, 0)).toEqual({ ok: false, reason: "invalid-payload" });
+  });
+
+  it("carries a YouTube audio stream next to the video stream", () => {
+    const yt: MediaTokenPayload = {
+      ...payload,
+      u: `https://rr1---sn-x.googlevideo.com/videoplayback?itag=299&${"p=1&".repeat(800)}`,
+      a: `https://rr1---sn-x.googlevideo.com/videoplayback?itag=140&${"p=1&".repeat(800)}`,
+    };
+    const t = signToken(secret, yt);
+    expect(t.length).toBeGreaterThan(8192); // above the old limit
+    expect(verifyToken(t, secret, 0)).toEqual({ ok: true, payload: yt });
   });
 });

@@ -8,11 +8,12 @@ const PLATFORMS: { id: Platform; hint: string }[] = [
   { id: "instagram", hint: "Reels · Video · Photo" },
   { id: "tiktok", hint: "Video · Slideshow" },
   { id: "pinterest", hint: "Video · Image pins" },
+  { id: "youtube", hint: "Video · Shorts · Audio" },
 ];
 
 export function PlatformTabs({ value, onChange }: { value: Platform; onChange: (p: Platform) => void }) {
   return (
-    <div role="tablist" aria-label="Choose a platform" className="grid grid-cols-3 gap-1.5 rounded-2xl bg-canvas/60 p-1.5 ring-1 ring-line">
+    <div role="tablist" aria-label="Choose a platform" className="grid grid-cols-4 gap-1.5 rounded-2xl bg-canvas/60 p-1.5 ring-1 ring-line">
       {PLATFORMS.map((p) => {
         const active = value === p.id;
         return (

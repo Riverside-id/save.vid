@@ -41,6 +41,18 @@ describe("MediaItemCard audio options", () => {
     expect(screen.getByText(/No audio track/)).toBeTruthy();
   });
 
+  it("offers no in-page preview for YouTube files joined while downloading, but keeps audio", () => {
+    render(<MediaItemCard item={item({ ...variant(true), merged: true })} total={1} />);
+    expect(screen.queryByRole("button", { name: "Play preview" })).toBeNull();
+    expect(screen.getByRole("link", { name: /Download MP4/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "MP3" })).toBeTruthy();
+  });
+
+  it("keeps the preview for ordinary videos", () => {
+    render(<MediaItemCard item={item(variant(true))} total={1} />);
+    expect(screen.getByRole("button", { name: "Play preview" })).toBeTruthy();
+  });
+
   it("shows no audio options for photos", () => {
     render(<MediaItemCard item={item({ ...variant(null), ext: "jpg", mime: "image/jpeg" }, "image")} total={1} />);
     expect(screen.queryByRole("button", { name: "MP3" })).toBeNull();

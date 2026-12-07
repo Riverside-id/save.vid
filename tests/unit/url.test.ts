@@ -75,6 +75,42 @@ describe("detectLink (live input detection)", () => {
 
   it("handles empty and foreign input", () => {
     expect(detectLink("  ")).toEqual({ state: "empty" });
-    expect(detectLink("https://youtube.com/watch?v=x").state).toBe("unknown");
+    expect(detectLink("https://vimeo.com/76979871").state).toBe("unknown");
+  });
+});
+
+describe("YouTube links", () => {
+  const id = "aqz-KE-bpKQ";
+  const canonical = `https://www.youtube.com/watch?v=${id}`;
+
+  it.each([
+    [`https://www.youtube.com/watch?v=${id}`, "video", "YouTube video"],
+    [`youtube.com/watch?v=${id}&list=PL123&index=2&t=30s`, "video", "YouTube video"],
+    [`https://m.youtube.com/watch?feature=share&v=${id}`, "video", "YouTube video"],
+    [`https://music.youtube.com/watch?v=${id}`, "video", "YouTube video"],
+    [`https://youtu.be/${id}?si=abc&t=12`, "video", "YouTube video"],
+    [`https://www.youtube.com/shorts/${id}`, "reel", "YouTube Short"],
+    [`https://www.youtube.com/embed/${id}?start=5`, "video", "YouTube video"],
+    [`https://www.youtube-nocookie.com/embed/${id}`, "video", "YouTube video"],
+    [`https://www.youtube.com/live/${id}`, "video", "YouTube video"],
+  ])("recognises %s and keeps only the video id", (input, type, label) => {
+    expect(detectLink(input)).toEqual({ state: "ready", platform: "youtube", type, label, canonical });
+  });
+
+  it.each([
+    "https://www.youtube.com/@BlenderOfficial",
+    "https://www.youtube.com/playlist?list=PL123",
+    "https://www.youtube.com/results?search_query=bunny",
+    "https://www.youtube.com/watch?v=short",
+    `https://www.youtube.com/watch?v=${id}&v=jNQXAC9IVRw`,
+    "https://youtu.be/",
+    `https://www.youtube.com/shorts/${id}x`,
+  ])("flags %s as YouTube but not a single video", (input) => {
+    expect(detectLink(input)).toMatchObject({ state: "partial", platform: "youtube" });
+  });
+
+  it("does not accept look-alike hosts", () => {
+    expect(checkUrl(`https://youtube.com.evil.example/watch?v=${id}`)).toMatchObject({ ok: false, reason: "unsupported-host" });
+    expect(checkUrl(`https://notyoutube.com/watch?v=${id}`)).toMatchObject({ ok: false, reason: "unsupported-host" });
   });
 });

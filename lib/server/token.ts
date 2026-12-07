@@ -5,7 +5,8 @@ import type { MediaTokenPayload } from "@/lib/types";
 
 export type TokenResult = { ok: true; payload: MediaTokenPayload } | { ok: false; reason: "malformed" | "bad-signature" | "expired" | "invalid-payload" };
 
-const MAX_TOKEN_LENGTH = 8192;
+/** YouTube tokens carry two long CDN URLs (video + audio), ~3.5 KB in practice. */
+const MAX_TOKEN_LENGTH = 12288;
 
 function b64url(buf: Buffer): string {
   return buf.toString("base64url");
@@ -40,7 +41,8 @@ function isPayload(p: unknown): p is MediaTokenPayload {
     typeof o.f === "string" &&
     typeof o.m === "string" &&
     typeof o.x === "number" &&
-    Number.isFinite(o.x)
+    Number.isFinite(o.x) &&
+    (o.a === undefined || typeof o.a === "string")
   );
 }
 

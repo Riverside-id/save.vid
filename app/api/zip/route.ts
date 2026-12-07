@@ -68,6 +68,8 @@ export async function POST(req: NextRequest): Promise<Response> {
       return htmlError(v.reason === "expired" ? 410 : 400, v.reason === "expired" ? "These links expired. Process the post again." : "Invalid download link.");
     }
     if (!mediaClass(v.payload.m)) return htmlError(400, "Invalid download link.");
+    // YouTube video and sound are joined by /api/media; a ZIP would only get the silent video stream.
+    if (v.payload.a !== undefined) return htmlError(400, "YouTube videos can't be added to a ZIP. Download them one at a time.");
     payloads.push(v.payload);
   }
 

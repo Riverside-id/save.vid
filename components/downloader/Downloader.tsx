@@ -21,6 +21,7 @@ const HINTS: Record<Platform, string> = {
   instagram: "Public posts, reels, videos and carousels. Private accounts and stories are not supported.",
   tiktok: "Public TikTok videos and photo posts, from TikTok's watermark-free source.",
   pinterest: "Public pins — video pins as MP4, image pins at their original size.",
+  youtube: "Public YouTube videos and Shorts — MP4 with sound (up to 1080p), or just the audio as MP3 / M4A.",
 };
 
 export function Downloader() {

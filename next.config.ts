@@ -23,10 +23,12 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
   // ffmpeg-static resolves its binary relative to its own folder: keep it external
-  // and make sure the binary is shipped with the audio function on Vercel.
+  // and make sure the binary is shipped with the functions that run it on Vercel
+  // (audio conversion, and joining YouTube video + audio in the media proxy).
   serverExternalPackages: ["ffmpeg-static"],
   outputFileTracingIncludes: {
     "/api/audio": ["./node_modules/ffmpeg-static/ffmpeg"],
+    "/api/media": ["./node_modules/ffmpeg-static/ffmpeg"],
   },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];

@@ -25,7 +25,9 @@ export async function downloadAudio(token: string, format: AudioFormat, videoFil
   const href = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = href;
-  a.download = `${videoFilename.replace(/\.[A-Za-z0-9]{2,5}$/, "") || "social-saver"}.${format}`;
+  // The server's (sanitized) name first: for YouTube it leaves out the video quality.
+  const named = /filename="([^"]+)"/.exec(res.headers.get("content-disposition") ?? "")?.[1];
+  a.download = named ?? `${videoFilename.replace(/\.[A-Za-z0-9]{2,5}$/, "") || "social-saver"}.${format}`;
   document.body.appendChild(a);
   a.click();
   a.remove();

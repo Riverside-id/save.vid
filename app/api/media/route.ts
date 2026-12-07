@@ -6,8 +6,10 @@ import { clientIp } from "@/lib/server/ip";
 import { checkRateLimit, rateKey } from "@/lib/server/ratelimit";
 import { isCrossSite, jsonError } from "@/lib/server/responses";
 import { verifyToken } from "@/lib/server/token";
-import { openMedia } from "@/lib/server/media-target";
-import { limitStream, sanitizeRange, UpstreamError } from "@/lib/server/upstream";
+import { mergeParts, openMedia } from "@/lib/server/media-target";
+import { MergeError, mergeToMp4 } from "@/lib/server/merge";
+import { AudioError } from "@/lib/server/audio";
+import { limitStream, sanitizeRange, UpstreamError, type UpstreamResult } from "@/lib/server/upstream";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -16,6 +18,8 @@ export const maxDuration = 300;
 /**
  * GET /api/media?t=<signed token>[&dl=1]
  * Streams one media file from an allowlisted CDN. Nothing is buffered or stored.
+ * YouTube tokens name a video-only and an audio-only stream: both are fetched and
+ * joined into one MP4 on the fly (lib/server/merge.ts).
  */
 export async function GET(req: NextRequest): Promise<Response> {
   if (isCrossSite(req.headers)) return jsonError(403, "FORBIDDEN", "Hotlinking is not allowed.");
@@ -46,6 +50,8 @@ export async function GET(req: NextRequest): Promise<Response> {
   if (!expected) return jsonError(400, "INVALID_TOKEN", "Invalid download link.");
 
   const download = req.nextUrl.searchParams.get("dl") === "1";
+  const parts = mergeParts(verified.payload);
+  if (parts) return mergedResponse(parts, { download, filename, signal: req.signal, limits });
   const range = sanitizeRange(req.headers.get("range"));
 
   try {
@@ -71,5 +77,63 @@ export async function GET(req: NextRequest): Promise<Response> {
   } catch (err) {
     if (err instanceof UpstreamError) return jsonError(err.status, err.code, err.message);
     return jsonError(502, "UPSTREAM_ERROR", "Could not fetch this file. Please try again.");
+  }
+}
+
+async function mergedResponse(
+  parts: NonNullable<ReturnType<typeof mergeParts>>,
+  opts: { download: boolean; filename: string; signal: AbortSignal; limits: ReturnType<typeof serverLimits> },
+): Promise<Response> {
+  const { limits } = opts;
+  const stop = new AbortController();
+  const signal = AbortSignal.any([opts.signal, stop.signal]);
+  const opened = await Promise.allSettled([
+    openMedia(parts.video, { maxBytes: limits.maxMediaBytes, signal }),
+    openMedia(parts.audio, { maxBytes: limits.maxMediaBytes, signal }),
+  ]);
+  const streams = opened.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+  const cancelAll = () => {
+    stop.abort();
+    for (const s of streams) void s.body.cancel().catch(() => {});
+  };
+  const failed = opened.find((r): r is PromiseRejectedResult => r.status === "rejected");
+  if (failed) {
+    cancelAll();
+    const err = failed.reason;
+    if (err instanceof UpstreamError) return jsonError(err.status, err.code, err.message);
+    return jsonError(502, "UPSTREAM_ERROR", "Could not fetch this file. Please try again.");
+  }
+  const [video, audio] = streams as [UpstreamResult, UpstreamResult];
+  if (video.contentLength !== null && audio.contentLength !== null && video.contentLength + audio.contentLength > limits.maxMediaBytes) {
+    cancelAll();
+    return jsonError(413, "TOO_LARGE", "This file is larger than Social Saver allows.");
+  }
+
+  // One budget for both inputs: the joined file is about their sum.
+  const budget = { remaining: limits.maxMediaBytes };
+  try {
+    const body = await mergeToMp4(limitStream(video.body, budget), limitStream(audio.body, budget), {
+      timeoutMs: limits.mergeTimeoutMs,
+      signal,
+    });
+    return new Response(body, {
+      status: 200,
+      headers: {
+        "Content-Type": "video/mp4",
+        "Content-Disposition": contentDisposition(opts.download ? "attachment" : "inline", opts.filename),
+        "Cache-Control": "private, no-store",
+        "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "default-src 'none'; sandbox",
+        "Cross-Origin-Resource-Policy": "same-origin",
+        // Joined while streaming: no byte ranges, no length known up front.
+        "Accept-Ranges": "none",
+      },
+    });
+  } catch (err) {
+    cancelAll();
+    if (err instanceof MergeError || err instanceof UpstreamError || err instanceof AudioError) {
+      return jsonError(err.status, err.code, err.message);
+    }
+    return jsonError(502, "MERGE_FAILED", "We couldn't join the video and its sound. Please try again.");
   }
 }

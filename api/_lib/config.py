@@ -25,6 +25,8 @@ class Config:
     extract_timeout: float
     upstash_url: str
     upstash_token: str
+    # Same variable and default as the Node proxy (lib/server/env.ts): files above it are refused there.
+    max_media_bytes: int = 250 * 1024 * 1024
 
 
 def load_config() -> Config:
@@ -41,4 +43,5 @@ def load_config() -> Config:
         extract_timeout=float(_int("EXTRACT_TIMEOUT_SECONDS", 22, 5, 55)),
         upstash_url=os.environ.get("UPSTASH_REDIS_REST_URL", "").strip().rstrip("/"),
         upstash_token=os.environ.get("UPSTASH_REDIS_REST_TOKEN", "").strip(),
+        max_media_bytes=_int("MAX_MEDIA_MB", 250, 1, 2048) * 1024 * 1024,
     )

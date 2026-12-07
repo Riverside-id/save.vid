@@ -3,7 +3,7 @@
  * resolver (`api/resolve.py`). Keep in sync with `api/_lib/models.py`.
  */
 
-export type Platform = "instagram" | "tiktok" | "pinterest";
+export type Platform = "instagram" | "tiktok" | "pinterest" | "youtube";
 
 export type MediaKind = "video" | "image";
 
@@ -26,6 +26,12 @@ export interface MediaVariant {
   filename: string;
   /** Opaque, signed, short-lived token understood by `/api/media`. */
   token: string;
+  /**
+   * `true` when the server joins separate video and audio streams into one MP4
+   * while downloading (YouTube). Such a file can be downloaded but not previewed
+   * or seeked in the page.
+   */
+  merged?: boolean;
 }
 
 export interface MediaItem {
@@ -97,4 +103,9 @@ export interface MediaTokenPayload {
   k?: "tt";
   /** For "tt": which media to stream, e.g. "video" or "image:0". */
   i?: string;
+  /**
+   * YouTube: an audio-only stream (allowlisted CDN URL) to merge with the
+   * video-only stream `u` into one MP4. `/api/audio` reads the sound from it.
+   */
+  a?: string;
 }

@@ -22,6 +22,8 @@ export function serverLimits() {
     mediaPerMinute: int("RATE_LIMIT_MEDIA_PER_MIN", 120, 1, 6000),
     zipPerMinute: int("RATE_LIMIT_ZIP_PER_MIN", 6, 1, 600),
     audioPerMinute: int("RATE_LIMIT_AUDIO_PER_MIN", 10, 1, 600),
+    /** YouTube video + audio merge; stays under the 300 s function limit on Vercel. */
+    mergeTimeoutMs: int("MERGE_TIMEOUT_SECONDS", 280, 30, 3600) * 1000,
     upstashUrl: (process.env.UPSTASH_REDIS_REST_URL ?? "").trim().replace(/\/+$/, ""),
     upstashToken: (process.env.UPSTASH_REDIS_REST_TOKEN ?? "").trim(),
   };

@@ -5,6 +5,9 @@ Hardening:
   extractor can never be used, so yt-dlp cannot be pointed at arbitrary URLs
 * no cookies, no login, no cache directory, no impersonation (curl_cffi is
   not installed), no comment fetching
+* YouTube: no JavaScript runtime and no remote challenge-solver scripts, so
+  yt-dlp never solves YouTube's player challenges; only formats YouTube hands
+  out without them are offered (no PO tokens, no bot-check workarounds either)
 * hard wall-clock timeout around the whole extraction
 """
 
@@ -42,7 +45,7 @@ class _QuietLogger:
 
 
 def _options(extractor: str) -> dict:
-    return {
+    opts = {
         "quiet": True,
         "no_warnings": True,
         "noprogress": True,
@@ -59,7 +62,52 @@ def _options(extractor: str) -> dict:
         "check_formats": False,
         "logger": _QuietLogger(),
     }
+    if extractor == "Youtube":
+        opts.update(
+            {
+                "js_runtimes": {},  # never run YouTube's player JavaScript (see module docstring)
+                # HLS playlists are not offered (only progressive files are), so skip fetching them.
+                "extractor_args": {"youtube": {"skip": ["hls", "translated_subs"]}},
+            }
+        )
+    return opts
 
+
+# YouTube-specific texts, checked before the shared list below.
+_YOUTUBE_ERRORS: list[tuple[re.Pattern, str, str]] = [
+    (
+        re.compile(r"not a bot", re.I),
+        "UPSTREAM_BLOCKED",
+        "YouTube is asking this server to sign in to prove it isn't a bot. Social Saver never signs in or works around "
+        "this check, so YouTube videos can't be fetched from this server right now.",
+    ),
+    (
+        re.compile(r"confirm your age|age[- ]restricted|inappropriate for some users", re.I),
+        "LOGIN_REQUIRED",
+        "This video is age-restricted on YouTube, so it can't be accessed without signing in.",
+    ),
+    (
+        re.compile(r"members[- ]only|channel's members|join this channel", re.I),
+        "LOGIN_REQUIRED",
+        "This video is only available to the channel's members.",
+    ),
+    (
+        re.compile(r"requires payment|\bpurchase\b|\brental\b", re.I),
+        "LOGIN_REQUIRED",
+        "This video has to be bought or rented on YouTube, so it can't be downloaded.",
+    ),
+    (re.compile(r"\bDRM\b", re.I), "UNSUPPORTED_URL", "This video is copy-protected (DRM), so it can't be downloaded."),
+    (
+        re.compile(r"live event will begin|premieres in", re.I),
+        "UNSUPPORTED_URL",
+        "Live streams and premieres can't be downloaded. Try again once the stream has ended and YouTube has processed it.",
+    ),
+    (
+        re.compile(r"private video", re.I),
+        "LOGIN_REQUIRED",
+        "This YouTube video is private. Social Saver only works with public videos.",
+    ),
+]
 
 # Ordered: first match wins. Patterns target yt-dlp's (stable-ish) error texts.
 # "{name}" is replaced with the platform name (Instagram, Pinterest, ...).
@@ -92,12 +140,15 @@ _ERROR_MAP: list[tuple[re.Pattern, str, str]] = [
     ),
 ]
 
-_NAMES = {"Instagram": "Instagram", "Pinterest": "Pinterest"}
+_NAMES = {"Instagram": "Instagram", "Pinterest": "Pinterest", "Youtube": "YouTube"}
+# The last shared rule ("embeds a video hosted on another site") is for Instagram/Pinterest posts only.
+_EMBED_RULE = _ERROR_MAP[-1]
 
 
 def map_ytdlp_error(message: str, extractor: str = "Instagram") -> ResolveError:
     name = _NAMES.get(extractor, "The platform")
-    for pattern, code, friendly in _ERROR_MAP:
+    rules = _YOUTUBE_ERRORS + [r for r in _ERROR_MAP if r is not _EMBED_RULE] if extractor == "Youtube" else _ERROR_MAP
+    for pattern, code, friendly in rules:
         if pattern.search(message or ""):
             return ResolveError(code, friendly.format(name=name))
     return ResolveError("UPSTREAM_ERROR", "The platform returned an unexpected response. Please try again later.")

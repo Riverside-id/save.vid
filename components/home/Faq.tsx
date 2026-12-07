@@ -23,12 +23,16 @@ const FAQ = [
     a: "Yes, for public pins on any Pinterest site (pinterest.com, id.pinterest.com, pin.it links…). Video pins come as MP4 with sound, image pins as the original upload at full size. Boards, profiles and pins that only embed a video from another site (like YouTube or Vimeo) aren't supported.",
   },
   {
+    q: "Does it work with YouTube?",
+    a: "Yes, for public videos and Shorts. YouTube keeps picture and sound in separate files, so our server joins them into one MP4 (H.264, up to 1080p) while you download — nothing is re-encoded. You can also take just the audio as MP3 or M4A. Private, members-only, age-restricted, paid and live videos aren't supported, and if YouTube asks our server to prove it isn't a bot, we tell you instead of working around it.",
+  },
+  {
     q: "Which formats can I get?",
     a: "Videos come as MP4 and photos in their original format (usually JPG; Pinterest pins can also be PNG or GIF), at the size the platform actually provides. You can also convert a photo to PNG — that happens in your own browser.",
   },
   {
     q: "Can I get just the audio from a video?",
-    a: "Yes. Every Instagram, TikTok or Pinterest video has “Audio only” buttons: MP3 plays everywhere, M4A keeps the original audio without re-encoding. The conversion happens on our server in a temporary folder that is deleted right away. If a video has no sound, we tell you instead of giving you an empty file.",
+    a: "Yes. Every Instagram, TikTok, Pinterest or YouTube video has “Audio only” buttons: MP3 plays everywhere, M4A keeps the original audio without re-encoding. The conversion happens on our server in a temporary folder that is deleted right away. If a video has no sound, we tell you instead of giving you an empty file.",
   },
   {
     q: "Do you keep a copy of what I download?",

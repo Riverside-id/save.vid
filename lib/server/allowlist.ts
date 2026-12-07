@@ -1,5 +1,14 @@
 /** Media CDN allowlist — mirrors `is_allowed_media_url` in api/_lib/urls.py. */
-const MEDIA_HOST_SUFFIXES = [".cdninstagram.com", ".fbcdn.net", ".tiktokcdn.com", ".tiktokcdn-us.com", ".tiktokcdn-eu.com", ".pinimg.com"];
+const MEDIA_HOST_SUFFIXES = [
+  ".cdninstagram.com",
+  ".fbcdn.net",
+  ".tiktokcdn.com",
+  ".tiktokcdn-us.com",
+  ".tiktokcdn-eu.com",
+  ".pinimg.com",
+  ".googlevideo.com", // YouTube video and audio streams
+  ".ytimg.com", // YouTube thumbnails
+];
 
 /**
  * TikTok serves web video files from hosts like v16-webapp-prime.tiktok.com,
@@ -26,9 +35,12 @@ export function isAllowedMediaUrl(raw: string): boolean {
   return MEDIA_HOST_SUFFIXES.some((sfx) => host.endsWith(sfx) && host.length > sfx.length);
 }
 
+export type MediaClass = "video" | "image" | "audio";
+
 /** The broad media class we expect for a token MIME type. */
-export function mediaClass(mime: string): "video" | "image" | null {
+export function mediaClass(mime: string): MediaClass | null {
   if (mime.startsWith("video/")) return "video";
   if (mime.startsWith("image/")) return "image";
+  if (mime.startsWith("audio/")) return "audio";
   return null;
 }

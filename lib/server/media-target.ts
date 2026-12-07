@@ -2,7 +2,7 @@ import type { MediaTokenPayload } from "@/lib/types";
 import { checkUrl } from "@/lib/url";
 import { isAllowedMediaUrl, mediaClass } from "./allowlist";
 import { listMedia, loadTikTokSession, TikTokError } from "./tiktok";
-import { fetchUpstream, UpstreamError, type UpstreamResult } from "./upstream";
+import { fetchChunked, fetchUpstream, isChunkedHost, UpstreamError, type UpstreamResult } from "./upstream";
 
 const TIKTOK_STATUS: Record<TikTokError["code"], number> = {
   NOT_FOUND: 410,
@@ -29,6 +29,16 @@ async function tiktokTarget(p: MediaTokenPayload, fresh: boolean) {
 }
 
 /**
+ * YouTube merge tokens (`a` set) as two plain single-file payloads: the
+ * video-only stream and the audio-only stream. `null` for any other token.
+ */
+export function mergeParts(p: MediaTokenPayload): { video: MediaTokenPayload; audio: MediaTokenPayload } | null {
+  if (p.a === undefined) return null;
+  const { a, ...video } = p;
+  return { video, audio: { ...video, u: a, m: "audio/mp4" } };
+}
+
+/**
  * Turns a verified token into an upstream stream. TikTok tokens are re-read in
  * their own session; if a cached session's URL was rejected, retry once fresh.
  */
@@ -38,6 +48,8 @@ export async function openMedia(
 ): Promise<UpstreamResult> {
   const expected = mediaClass(p.m);
   if (!expected) throw new UpstreamError(400, "INVALID_TOKEN", "Invalid download link.");
+  // A merge token's `u` alone is a video without sound: callers must use mergeParts().
+  if (p.a !== undefined) throw new UpstreamError(400, "INVALID_TOKEN", "This file can only be downloaded on its own.");
 
   if (p.k === "tt") {
     for (const fresh of [false, true]) {
@@ -52,5 +64,7 @@ export async function openMedia(
   }
 
   if (!isAllowedMediaUrl(p.u)) throw new UpstreamError(400, "INVALID_TOKEN", "Invalid download link.");
+  // Whole YouTube files are read in ranges (see fetchChunked); a client's own range is passed through as is.
+  if (!opts.range && isChunkedHost(p.u)) return fetchChunked(p.u, { expected, referer: p.r, ...opts });
   return fetchUpstream(p.u, { expected, referer: p.r, ...opts });
 }

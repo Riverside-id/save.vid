@@ -5,12 +5,13 @@ Dokumen ini mencatat **keputusan arsitektur Social Saver dan alasannya**, berdas
 ## Ringkasan
 
 ```
-Browser ──POST /api/resolve──▶ Vercel Python Function (api/resolve.py, yt-dlp)   ← Instagram
+Browser ──POST /api/resolve──▶ Vercel Python Function (api/resolve.py, yt-dlp)   ← Instagram, Pinterest, YouTube
         ──POST /api/tiktok───▶ Next.js Route Handler (Node)                      ← TikTok
         ◀── JSON: metadata + token media bertanda tangan (HMAC, kedaluwarsa)
 
 Browser ──GET /api/media?t=…──▶ Next.js Route Handler (Node) ──stream──▶ CDN platform
         ──POST /api/zip───────▶ Next.js Route Handler (Node) ──stream ZIP──▶ CDN platform
+        ──GET /api/media?t=…──▶ (YouTube) ffmpeg menggabung 2 stream ──stream MP4──▶ CDN YouTube (per 10 MB)
 ```
 
 - **Tidak ada penyimpanan.** Media di-stream langsung dari CDN platform ke pengguna; tidak ada file yang ditulis ke disk/penyimpanan permanen.
@@ -45,6 +46,24 @@ Normalisasi (`api/_lib/instagram.py`) hanya menawarkan yang benar-benar ada:
 - Short link `pin.it` diekspansi hop demi hop (`api/_lib/redirects.py`): setiap host divalidasi allowlist + IP publik, hasil akhir harus URL pin yang valid.
 - Pin yang hanya menyematkan video YouTube/Vimeo ditolak — yt-dlp dibatasi ke ekstraktor Pinterest saja.
 
+## YouTube — yt-dlp di Python Function, digabung di Node (7 Des 2026)
+
+Temuan pengujian (video Creative Commons "Big Buck Bunny", dari IP residensial):
+1. yt-dlp membaca video publik tanpa login/cookie. **Tanpa JavaScript runtime** (opsi `js_runtimes: {}`), yt-dlp memakai klien YouTube yang tidak memerlukan pemecahan tantangan *player JS*; format H.264 hingga 1080p dan audio AAC tetap tersedia.
+2. YouTube **tidak lagi** menyediakan file berisi gambar + suara sekaligus: semua format adalah *video-only* atau *audio-only*.
+3. URL file YouTube terikat ke IP yang membacanya (`ip=` di URL).
+4. Mengunduh satu file utuh dalam satu request dibatasi kira-kira sekecepatan pemutaran (file 360p 10 menit: 280 s, terpotong oleh timeout). Per rentang 10 MB (cara pemutar YouTube sendiri; yt-dlp menandai format ini dengan `http_chunk_size` = 10 MiB) kecepatannya penuh: 28,5 MB dalam 6,8 s, 160,7 MB dalam 49,9 s.
+
+Desain:
+- `api/_lib/youtube.py`: hanya H.264 MP4 *video-only* (diputar di mana saja; VP9/AV1, termasuk 1440p/4K, tidak ditawarkan), satu per kualitas (maks. 4, frame rate tertinggi), dipasangkan dengan track AAC asli (bahasa asli, bukan versi DRC). Token berisi dua URL: `u` (video) dan `a` (audio). Kualitas yang (video + audio) > `MAX_MEDIA_MB` tidak ditawarkan dan disebut di *notice*. Live, premiere, DRM, privat/member/berbayar ditolak dengan pesan jelas.
+- `lib/server/merge.ts`: ffmpeg membaca kedua stream dari pipe (fd 3 & 4), `-c copy` (tanpa encode ulang), menulis **fragmented MP4** ke stdout → unduhan langsung mulai, tidak ada file di disk. Bila input putus, batas ukuran habis, ffmpeg gagal, atau timeout (`MERGE_TIMEOUT_SECONDS`), stream respons **error** (bukan selesai normal), jadi file terpotong tidak pernah terlihat utuh.
+- `lib/server/upstream.ts` (`fetchChunked`): file di `*.googlevideo.com` dibaca per rentang 10 MiB; tiap rentang lewat pemeriksaan allowlist/redirect/tipe yang sama; rentang yang kurang dari yang diumumkan → error.
+- Audio saja: `/api/audio` membaca stream `a` (bukan video). M4A = AAC asli disalin; MP3 = LAME VBR.
+- Pratinjau video di halaman tidak ditawarkan untuk YouTube (file baru dibentuk saat diunduh, tidak bisa di-*seek*); thumbnail resmi (`i.ytimg.com`, ukuran terbesar yang benar-benar ada) dipakai sebagai gambar.
+- Tidak pernah: login, cookie, PO token, menyamar sebagai browser, menjalankan JavaScript player YouTube, atau mengakali pemeriksaan bot. Bila YouTube meminta "Sign in to confirm you're not a bot", pengguna mendapat `UPSTREAM_BLOCKED` dengan pesan jujur.
+
+**Catatan Vercel:** karena URL terikat IP, resolver (Python Function) dan proxy (Node Function) harus keluar dari IP yang sama. Di Vercel keduanya fungsi terpisah, dan YouTube sering memblokir IP datacenter. Hasil uji di Vercel dicatat di `docs/TESTING.md`; bila gagal, YouTube butuh worker terpisah (lihat di bawah) tempat resolver dan proxy berjalan di satu host.
+
 ## TikTok — Node, satu sesi per unduhan
 
 Temuan pengujian:
@@ -61,7 +80,7 @@ Desain (`lib/server/tiktok.ts`, `app/api/tiktok/route.ts`):
 
 ## Video → audio (semua platform)
 
-- `GET /api/audio?t=<token video>&f=mp3|m4a` memakai jalur media yang sama (`openMedia`: token HMAC, allowlist, sesi TikTok, batas ukuran), jadi berlaku untuk Instagram, TikTok, dan Pinterest.
+- `GET /api/audio?t=<token video>&f=mp3|m4a` memakai jalur media yang sama (`openMedia`: token HMAC, allowlist, sesi TikTok, batas ukuran), jadi berlaku untuk Instagram, TikTok, Pinterest, dan YouTube (stream audionya sendiri).
 - ffmpeg dari paket `ffmpeg-static` (`serverExternalPackages` + `outputFileTracingIncludes` agar binary ikut ter-deploy).
 - Video ditulis ke folder sementara privat (agar MP4 dengan indeks di akhir tetap bisa dibaca), dikonversi, dibaca, lalu folder **langsung dihapus**.
 - MP3: LAME VBR `-q:a 2` (± 190 kbps). M4A: trek AAC asli disalin tanpa encode ulang (fallback encode AAC bila codec tidak bisa disalin).

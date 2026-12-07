@@ -4,7 +4,7 @@ import { AUDIO_MIME, AudioError, audioFilename, extractAudio, type AudioFormat }
 import { getTokenSecret, MisconfiguredError, serverLimits } from "@/lib/server/env";
 import { contentDisposition } from "@/lib/server/filename";
 import { clientIp } from "@/lib/server/ip";
-import { openMedia } from "@/lib/server/media-target";
+import { mergeParts, openMedia } from "@/lib/server/media-target";
 import { checkRateLimit, rateKey } from "@/lib/server/ratelimit";
 import { isCrossSite, jsonError } from "@/lib/server/responses";
 import { verifyToken } from "@/lib/server/token";
@@ -16,8 +16,9 @@ export const maxDuration = 300;
 
 /**
  * GET /api/audio?t=<signed video token>&f=mp3|m4a
- * Extracts the audio track of an Instagram, TikTok or Pinterest video.
+ * Extracts the audio track of an Instagram, TikTok, Pinterest or YouTube video.
  * Works for every platform because it reuses the same verified media path.
+ * YouTube serves sound as its own stream: that stream is read instead of the video.
  */
 export async function GET(req: NextRequest): Promise<Response> {
   if (isCrossSite(req.headers)) return jsonError(403, "FORBIDDEN", "Hotlinking is not allowed.");
@@ -49,7 +50,11 @@ export async function GET(req: NextRequest): Promise<Response> {
   if (mediaClass(verified.payload.m) !== "video") return jsonError(400, "NOT_A_VIDEO", "Audio can only be extracted from videos.");
 
   try {
-    const upstream = await openMedia(verified.payload, { maxBytes: limits.maxMediaBytes, signal: req.signal });
+    const parts = mergeParts(verified.payload);
+    const source = parts?.audio ?? verified.payload;
+    // "…_720p60.mp4" → "….mp3": the video quality says nothing about the sound.
+    const baseName = parts ? verified.payload.f.replace(/_\d{3,4}p\d{0,3}(?=\.mp4$)/, "") : verified.payload.f;
+    const upstream = await openMedia(source, { maxBytes: limits.maxMediaBytes, signal: req.signal });
     const audio = await extractAudio(limitStream(upstream.body, { remaining: limits.maxMediaBytes }), format as AudioFormat, {
       maxOutputBytes: limits.maxMediaBytes,
     });
@@ -58,7 +63,7 @@ export async function GET(req: NextRequest): Promise<Response> {
       headers: {
         "Content-Type": AUDIO_MIME[format as AudioFormat],
         "Content-Length": String(audio.byteLength),
-        "Content-Disposition": contentDisposition("attachment", audioFilename(verified.payload.f, format as AudioFormat)),
+        "Content-Disposition": contentDisposition("attachment", audioFilename(baseName, format as AudioFormat)),
         "Cache-Control": "no-store",
         "X-Content-Type-Options": "nosniff",
         "Content-Security-Policy": "default-src 'none'; sandbox",

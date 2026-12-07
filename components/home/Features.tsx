@@ -15,7 +15,7 @@ const FEATURES = [
   {
     icon: AudioLines,
     title: "Video to audio",
-    body: "Turn any Instagram, TikTok or Pinterest video into an MP3, or keep the original audio as M4A.",
+    body: "Turn any Instagram, TikTok, Pinterest or YouTube video into an MP3, or keep the original audio as M4A.",
   },
   {
     icon: FolderDown,

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 
-from . import instagram, pinterest, redirects
+from . import instagram, pinterest, redirects, youtube
 from .cache import TTLCache
 from .config import load_config
 from .errors import ResolveError
@@ -41,6 +41,18 @@ def _extract_pinterest(parsed, cfg) -> dict:
     return pinterest.normalize(info, parsed, secret=cfg.token_secret, ttl=cfg.token_ttl, extractor_version=YTDLP_VERSION)
 
 
+def _extract_youtube(parsed, cfg) -> dict:
+    info = extract_info(parsed.canonical, "Youtube", cfg.extract_timeout)
+    return youtube.normalize(
+        info,
+        parsed,
+        secret=cfg.token_secret,
+        ttl=cfg.token_ttl,
+        max_bytes=cfg.max_media_bytes,
+        extractor_version=YTDLP_VERSION,
+    )
+
+
 def resolve(raw_url: object, client_ip: str) -> tuple[int, dict, dict]:
     """Returns (status, json_body, extra_headers). Never raises."""
     try:
@@ -64,6 +76,8 @@ def resolve(raw_url: object, client_ip: str) -> tuple[int, dict, dict]:
             body = _extract_instagram(parsed, cfg)
         elif parsed.platform == "pinterest":
             body = _extract_pinterest(parsed, cfg)
+        elif parsed.platform == "youtube":
+            body = _extract_youtube(parsed, cfg)
         else:
             # TikTok is resolved by the Node route /api/tiktok (single-session reads).
             raise ResolveError("UNSUPPORTED_URL", "TikTok links are handled by /api/tiktok.")

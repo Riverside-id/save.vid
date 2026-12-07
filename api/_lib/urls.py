@@ -1,15 +1,16 @@
 """Authoritative URL validation & normalization (mirrored client-side in lib/url.ts).
 
 Only canonical URLs rebuilt from validated parts are ever passed on. Query
-strings, fragments, credentials and unusual ports are dropped or rejected,
-so arbitrary user input never reaches yt-dlp or an HTTP client.
+strings (except YouTube's validated `v` video id), fragments, credentials and
+unusual ports are dropped or rejected, so arbitrary user input never reaches
+yt-dlp or an HTTP client.
 """
 
 from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 from .errors import ResolveError
 
@@ -32,6 +33,17 @@ _PIN_IT_RE = re.compile(r"^/([A-Za-z0-9]{4,20})/?$")
 def is_pinterest_host(host: str) -> bool:
     return bool(_PINTEREST_HOST_RE.match(host))
 
+
+YOUTUBE_HOSTS = frozenset(
+    {"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtube-nocookie.com", "www.youtube-nocookie.com"}
+)
+YOUTUBE_SHORT_HOSTS = frozenset({"youtu.be", "www.youtu.be"})
+_YT_ID = r"[A-Za-z0-9_-]{11}"
+_YT_ID_RE = re.compile(rf"^{_YT_ID}$")
+# /shorts/<id>, /embed/<id>, /live/<id>, /v/<id> — "watch" is handled through its `v` query parameter.
+_YT_PATH_RE = re.compile(rf"^/(shorts|embed|live|v)/({_YT_ID})/?$")
+_YT_SHORT_RE = re.compile(rf"^/({_YT_ID})/?$")
+
 _IG_POST_RE = re.compile(r"^/(?:[A-Za-z0-9._]{1,30}/)?(p|reel|reels|tv)/([A-Za-z0-9_-]{5,64})/?$")
 _TT_ITEM_RE = re.compile(r"^/@([A-Za-z0-9._-]{1,64})/(video|photo)/(\d{6,25})/?$")
 _TT_T_RE = re.compile(r"^/t/([A-Za-z0-9]{5,20})/?$")
@@ -41,16 +53,16 @@ _SCHEME_RE = re.compile(r"^[a-z][a-z0-9+.-]*:", re.I)
 
 @dataclass(frozen=True)
 class ParsedUrl:
-    platform: str  # "instagram" | "tiktok" | "pinterest"
+    platform: str  # "instagram" | "tiktok" | "pinterest" | "youtube"
     kind: str  # "post" | "short-link"
     canonical: str
-    media_id: str  # IG shortcode, TikTok item id, or short-link code
-    path_type: str  # IG: p/reel/tv, TikTok: video/photo/short
+    media_id: str  # IG shortcode, TikTok item id, pin id, YouTube video id, or short-link code
+    path_type: str  # IG: p/reel/tv, TikTok: video/photo/short, YouTube: watch/shorts
 
 
 def parse_url(raw: object) -> ParsedUrl:
     if not isinstance(raw, str) or not raw.strip():
-        raise ResolveError("INVALID_URL", "Paste a link to an Instagram or TikTok post.")
+        raise ResolveError("INVALID_URL", "Paste a link to an Instagram, TikTok, Pinterest or YouTube post.")
     text = raw.strip()
     if len(text) > MAX_URL_LENGTH:
         raise ResolveError("INVALID_URL", "That link is too long.")
@@ -113,7 +125,35 @@ def parse_url(raw: object) -> ParsedUrl:
             return ParsedUrl("pinterest", "short-link", f"https://pin.it/{s.group(1)}", s.group(1), "short")
         raise ResolveError("UNSUPPORTED_URL", "That pin.it short link looks incomplete.")
 
-    raise ResolveError("UNSUPPORTED_URL", "Only Instagram, TikTok and Pinterest links are supported.")
+    if host in YOUTUBE_HOSTS or host in YOUTUBE_SHORT_HOSTS:
+        return _parse_youtube(host, path, parts.query)
+
+    raise ResolveError("UNSUPPORTED_URL", "Only Instagram, TikTok, Pinterest and YouTube links are supported.")
+
+
+def _youtube(video_id: str, path_type: str) -> ParsedUrl:
+    # The canonical URL carries only the validated id: playlists, timestamps and tracking are dropped.
+    return ParsedUrl("youtube", "post", f"https://www.youtube.com/watch?v={video_id}", video_id, path_type)
+
+
+def _parse_youtube(host: str, path: str, query: str) -> ParsedUrl:
+    if host in YOUTUBE_SHORT_HOSTS:
+        m = _YT_SHORT_RE.match(path)
+        if m:
+            return _youtube(m.group(1), "watch")
+        raise ResolveError("UNSUPPORTED_URL", "That youtu.be link looks incomplete.")
+    if path.rstrip("/") == "/watch":
+        ids = parse_qs(query, max_num_fields=50).get("v") or []
+        if len(ids) == 1 and _YT_ID_RE.match(ids[0]):
+            return _youtube(ids[0], "watch")
+        raise ResolveError("UNSUPPORTED_URL", "That YouTube link doesn't contain a valid video ID.")
+    m = _YT_PATH_RE.match(path)
+    if m:
+        return _youtube(m.group(2), "shorts" if m.group(1) == "shorts" else "watch")
+    raise ResolveError(
+        "UNSUPPORTED_URL",
+        "Use a link to a single YouTube video or Short. Channels, playlists and search pages are not supported.",
+    )
 
 
 # ── Media CDN allowlist (also enforced by the Node proxy) ─────────────────
@@ -124,6 +164,8 @@ _MEDIA_HOST_SUFFIXES = (
     ".tiktokcdn-us.com",
     ".tiktokcdn-eu.com",
     ".pinimg.com",
+    ".googlevideo.com",  # YouTube video and audio streams
+    ".ytimg.com",  # YouTube thumbnails
 )
 
 

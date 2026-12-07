@@ -16,6 +16,8 @@ describe("media host allowlist", () => {
     "https://www.tiktok.com/aweme/v1/play/?video_id=1",
     "https://i.pinimg.com/originals/ec/14/55/x.jpg",
     "https://v1.pinimg.com/videos/mc/720p/x.mp4",
+    "https://rr4---sn-n25jxm-jb3s.googlevideo.com/videoplayback?expire=1&itag=299",
+    "https://i.ytimg.com/vi/aqz-KE-bpKQ/maxresdefault.jpg",
   ])("allows %s", (u) => expect(isAllowedMediaUrl(u)).toBe(true));
 
   it.each([
@@ -23,6 +25,9 @@ describe("media host allowlist", () => {
     "https://cdninstagram.com/x.mp4",
     "https://evilcdninstagram.com/x.mp4",
     "https://pinimg.com.evil.example/x.jpg",
+    "https://googlevideo.com/videoplayback",
+    "https://rr4.googlevideo.com.evil.example/videoplayback",
+    "https://www.youtube.com/watch?v=aqz-KE-bpKQ",
     "https://scontent.cdninstagram.com.evil.example/x.mp4",
     "https://www.tiktok.com/@a/video/1",
     "https://www.tiktok.com/aweme/v1/other/",
@@ -37,6 +42,7 @@ describe("media host allowlist", () => {
   it("classifies MIME types", () => {
     expect(mediaClass("video/mp4")).toBe("video");
     expect(mediaClass("image/jpeg")).toBe("image");
+    expect(mediaClass("audio/mp4")).toBe("audio");
     expect(mediaClass("text/html")).toBeNull();
   });
 });

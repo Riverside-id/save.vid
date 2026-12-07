@@ -1,4 +1,4 @@
-import { isAllowedMediaUrl } from "./allowlist";
+import { isAllowedMediaUrl, type MediaClass } from "./allowlist";
 
 /**
  * Fetches a media file from an allowlisted CDN.
@@ -19,6 +19,11 @@ export class UpstreamError extends Error {
 
 const USER_AGENT = "SocialSaver/0.1 (+media proxy)";
 const OCTET = new Set(["application/octet-stream", "binary/octet-stream"]);
+const ACCEPT: Record<MediaClass, string> = {
+  image: "image/avif,image/webp,image/jpeg,image/*;q=0.8",
+  video: "video/mp4,video/*;q=0.9,*/*;q=0.5",
+  audio: "audio/mp4,audio/*;q=0.9,*/*;q=0.5",
+};
 
 export interface UpstreamResult {
   response: Response;
@@ -36,7 +41,7 @@ export function sanitizeRange(range: string | null): string | null {
 export async function fetchUpstream(
   url: string,
   opts: {
-    expected: "video" | "image";
+    expected: MediaClass;
     referer: string | null;
     /** Session cookie header (TikTok only); sent only to *.tiktok.com hosts. */
     cookie?: string | null;
@@ -74,7 +79,7 @@ export async function fetchUpstream(
         signal,
         headers: {
           "User-Agent": USER_AGENT,
-          Accept: opts.expected === "image" ? "image/avif,image/webp,image/jpeg,image/*;q=0.8" : "video/mp4,video/*;q=0.9,*/*;q=0.5",
+          Accept: ACCEPT[opts.expected],
           ...(opts.referer ? { Referer: opts.referer } : {}),
           ...(opts.range ? { Range: opts.range } : {}),
           ...(opts.cookie && new URL(current).hostname.endsWith(".tiktok.com") ? { Cookie: opts.cookie } : {}),
@@ -124,6 +129,91 @@ export async function fetchUpstream(
     return { response: res, body: res.body, contentType, contentLength };
   }
   throw new UpstreamError(502, "UPSTREAM_ERROR", "Too many redirects from the media server.");
+}
+
+/**
+ * YouTube's CDN sends a whole file at roughly playback speed but each range
+ * request at full speed, so (like YouTube's own player, and yt-dlp, which tags
+ * these formats with `http_chunk_size` = 10 MiB) its files are read in ranges.
+ */
+const CHUNKED_HOST = /\.googlevideo\.com$/i;
+export const CHUNK_SIZE = 10 * 1024 * 1024;
+
+export function isChunkedHost(url: string): boolean {
+  try {
+    return CHUNKED_HOST.test(new URL(url).hostname);
+  } catch {
+    return false;
+  }
+}
+
+type FetchOptions = Parameters<typeof fetchUpstream>[1];
+
+/** `bytes 0-10485759/257619653` → 257619653 */
+function totalFromContentRange(value: string | null): number | null {
+  const m = /^bytes \d+-\d+\/(\d+)$/.exec(value?.trim() ?? "");
+  return m ? Number(m[1]) : null;
+}
+
+/**
+ * Reads a file as consecutive ranges of `chunkSize` bytes and returns it as one
+ * stream. Every range goes through `fetchUpstream` (allowlist, redirects, type
+ * checks). The stream errors if a range comes back short, so a cut-off file is
+ * never passed on as complete.
+ */
+export async function fetchChunked(url: string, opts: Omit<FetchOptions, "range">, chunkSize = CHUNK_SIZE): Promise<UpstreamResult> {
+  const first = await fetchUpstream(url, { ...opts, range: `bytes=0-${chunkSize - 1}` });
+  if (first.response.status !== 206) return first; // the server sent the whole file at once
+  const total = totalFromContentRange(first.response.headers.get("content-range"));
+  if (total === null) {
+    await first.body.cancel().catch(() => {});
+    throw new UpstreamError(502, "UPSTREAM_ERROR", "The media server answered with an unexpected range.");
+  }
+  if (total > opts.maxBytes) {
+    await first.body.cancel().catch(() => {});
+    throw new UpstreamError(413, "TOO_LARGE", "This file is larger than Social Saver allows.");
+  }
+
+  let offset = 0;
+  let current: { reader: ReadableStreamDefaultReader<Uint8Array>; remaining: number } = {
+    reader: first.body.getReader(),
+    remaining: Math.min(chunkSize, total),
+  };
+  const body = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      for (;;) {
+        const { done, value } = await current.reader.read();
+        if (!done) {
+          current.remaining -= value.byteLength;
+          offset += value.byteLength;
+          if (current.remaining < 0) throw new UpstreamError(502, "UPSTREAM_ERROR", "The media server sent more data than announced.");
+          controller.enqueue(value);
+          return;
+        }
+        if (current.remaining !== 0) throw new UpstreamError(502, "UPSTREAM_ERROR", "The media server stopped sending in the middle of the file.");
+        if (offset >= total) {
+          controller.close();
+          return;
+        }
+        const end = Math.min(offset + chunkSize, total) - 1;
+        const next = await fetchUpstream(url, { ...opts, range: `bytes=${offset}-${end}` });
+        if (next.response.status !== 206) {
+          await next.body.cancel().catch(() => {});
+          throw new UpstreamError(502, "UPSTREAM_ERROR", "The media server ignored a range request.");
+        }
+        current = { reader: next.body.getReader(), remaining: end - offset + 1 };
+      }
+    },
+    async cancel(reason) {
+      await current.reader.cancel(reason).catch(() => {});
+    },
+  });
+
+  // Callers see one complete file: status 200 with its full length.
+  const headers = new Headers(first.response.headers);
+  headers.delete("content-range");
+  headers.set("content-length", String(total));
+  return { response: new Response(null, { status: 200, headers }), body, contentType: first.contentType, contentLength: total };
 }
 
 /** Passes bytes through, erroring the stream once `budget.remaining` would go negative. */
