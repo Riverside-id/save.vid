@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Card } from "@/components/ui/Card";
 import { resolveUrl, type ClientErrorCode } from "@/lib/api-client";
-import { youtubeEnabled, YOUTUBE_OFFLINE_MESSAGE } from "@/lib/features";
+import { youtubeEnabled, YOUTUBE_OFF_MESSAGE } from "@/lib/features";
 import type { Platform, ResolveSuccess } from "@/lib/types";
 import { checkUrl, detectLink } from "@/lib/url";
 import { ErrorState } from "./ErrorState";
@@ -24,7 +24,7 @@ const HINTS: Record<Platform, string> = {
   pinterest: "Public pins — video pins as MP4, image pins at their original size.",
   youtube: youtubeEnabled()
     ? "Public YouTube videos and Shorts — MP4 with sound (up to 1080p), or just the audio as MP3 / M4A."
-    : YOUTUBE_OFFLINE_MESSAGE,
+    : YOUTUBE_OFF_MESSAGE,
 };
 
 export function Downloader() {
@@ -44,8 +44,9 @@ export function Downloader() {
       setUrl(value);
       setInlineError(null);
       const d = detectLink(value);
-      // Follow the link: switch the platform tab automatically.
-      if ((d.state === "ready" || d.state === "partial") && d.platform !== platform) setPlatform(d.platform);
+      // Follow the link: switch the platform tab automatically (there is no YouTube tab while YouTube is off).
+      const known = d.state === "ready" || d.state === "partial";
+      if (known && d.platform !== platform && (d.platform !== "youtube" || youtubeEnabled())) setPlatform(d.platform);
     },
     [platform],
   );
@@ -57,13 +58,13 @@ export function Downloader() {
       return;
     }
     setInlineError(null);
-    setPlatform(check.platform);
     abortRef.current?.abort();
     if (check.platform === "youtube" && !youtubeEnabled()) {
       // The server would refuse it too: say so right away instead of asking it.
-      setState({ status: "error", code: "UNSUPPORTED_URL", message: YOUTUBE_OFFLINE_MESSAGE });
+      setState({ status: "error", code: "UNSUPPORTED_URL", message: YOUTUBE_OFF_MESSAGE });
       return;
     }
+    setPlatform(check.platform);
     const controller = new AbortController();
     abortRef.current = controller;
     setState({ status: "loading", platform: check.platform });

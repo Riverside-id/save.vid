@@ -9,15 +9,10 @@ from .errors import ResolveError
 
 
 def youtube_enabled() -> bool:
-    """YOUTUBE_ENABLED=1/0. Off by default on Vercel: YouTube asks Vercel's servers to sign in to prove
-    they aren't a bot (checked 7 Dec 2026), and Social Saver never signs in or works around that check.
+    """On only with YOUTUBE_ENABLED=1. Paused since 7 Dec 2026: YouTube asks Vercel's servers to sign in
+    to prove they aren't a bot, and Social Saver never signs in or works around that check.
     Keep in sync with next.config.ts (NEXT_PUBLIC_YOUTUBE_ENABLED)."""
-    raw = os.environ.get("YOUTUBE_ENABLED", "").strip().lower()
-    if raw in ("1", "true", "yes", "on"):
-        return True
-    if raw in ("0", "false", "no", "off"):
-        return False
-    return not os.environ.get("VERCEL")
+    return os.environ.get("YOUTUBE_ENABLED", "").strip().lower() in ("1", "true", "yes", "on")
 
 
 def _int(name: str, default: int, lo: int, hi: int) -> int:

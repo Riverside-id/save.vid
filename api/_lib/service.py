@@ -41,15 +41,13 @@ def _extract_pinterest(parsed, cfg) -> dict:
     return pinterest.normalize(info, parsed, secret=cfg.token_secret, ttl=cfg.token_ttl, extractor_version=YTDLP_VERSION)
 
 
-YOUTUBE_OFFLINE = (
-    "YouTube isn't available on the online version yet: YouTube asks our server to sign in to prove it isn't a bot, "
-    "and Social Saver never signs in or works around that check. Instagram, TikTok and Pinterest links work as usual."
-)
+# Same text as lib/features.ts (YOUTUBE_OFF_MESSAGE).
+YOUTUBE_OFF = "YouTube downloads are turned off for now. Instagram, TikTok and Pinterest links work as usual."
 
 
 def _extract_youtube(parsed, cfg) -> dict:
     if not cfg.youtube_enabled:
-        raise ResolveError("UNSUPPORTED_URL", YOUTUBE_OFFLINE)
+        raise ResolveError("UNSUPPORTED_URL", YOUTUBE_OFF)
     info = extract_info(parsed.canonical, "Youtube", cfg.extract_timeout)
     return youtube.normalize(
         info,

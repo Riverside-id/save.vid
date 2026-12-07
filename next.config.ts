@@ -13,15 +13,12 @@ const pythonApiUrl =
   (process.env.NODE_ENV === "development" ? "http://127.0.0.1:8000" : undefined);
 
 /**
- * YouTube switch, same rule as the Python resolver (api/_lib/config.py): YOUTUBE_ENABLED=1/0,
- * off by default on Vercel, where YouTube's bot check blocks the server (checked 7 Dec 2026).
+ * YouTube switch, same rule as the Python resolver (api/_lib/config.py): on only with
+ * YOUTUBE_ENABLED=1 (paused since 7 Dec 2026; YouTube's bot check blocks Vercel).
  * Inlined into the page at build time (lib/features.ts).
  */
 function youtubeEnabled(): boolean {
-  const raw = (process.env.YOUTUBE_ENABLED ?? "").trim().toLowerCase();
-  if (["1", "true", "yes", "on"].includes(raw)) return true;
-  if (["0", "false", "no", "off"].includes(raw)) return false;
-  return !process.env.VERCEL;
+  return ["1", "true", "yes", "on"].includes((process.env.YOUTUBE_ENABLED ?? "").trim().toLowerCase());
 }
 
 const securityHeaders = [

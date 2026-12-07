@@ -30,14 +30,7 @@ export const SUPPORT_MATRIX: SupportRow[] = [
         { platform: "YouTube", feature: "Videos & Shorts", status: "working", detail: "H.264 MP4 with YouTube's original AAC sound (up to 1080p), joined while it downloads — no re-encoding." },
         { platform: "YouTube", feature: "Audio only", status: "working", detail: "The original AAC track as M4A, or MP3." },
       ] as const)
-    : ([
-        {
-          platform: "YouTube",
-          feature: "Videos, Shorts & audio",
-          status: "unavailable",
-          detail: "Not on the online version yet: YouTube asks our server to prove it isn't a bot (checked 7 Dec 2026). We never sign in or work around it.",
-        },
-      ] as const)),
+    : []),
   { platform: "All", feature: "Video → audio (MP3 / M4A)", status: "working", detail: "Audio from any supported video; silent videos are reported, not faked." },
   { platform: "Pinterest", feature: "Pins embedding other sites", status: "unavailable", detail: "Pins that only embed a YouTube/Vimeo video aren't supported." },
   ...(youtubeEnabled()

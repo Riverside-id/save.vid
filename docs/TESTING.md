@@ -53,7 +53,7 @@ Dari mesin developer (IP residensial), `npm run dev`, video Creative Commons "Bi
 | Kasus | Hasil |
 |---|---|
 | Resolve di production & preview (`aqz-KE-bpKQ`, `jNQXAC9IVRw`) | ❌ `NO_MEDIA`. Log diagnostik di preview: yt-dlp mendapat *"Sign in to confirm you're not a bot"* dari YouTube, 0 format |
-| Tindakan | YouTube dimatikan di Vercel (`YOUTUBE_ENABLED`, default mati bila env `VERCEL` ada): resolver menjawab `UNSUPPORTED_URL` dengan pesan jujur tanpa menghubungi YouTube; halaman menandai YouTube "Not online yet" |
+| Tindakan | YouTube dimatikan (`YOUTUBE_ENABLED`): resolver menjawab `UNSUPPORTED_URL` dengan pesan jujur tanpa menghubungi YouTube. Sejak 7 Des 2026 dijeda di mana pun atas keputusan pemilik; YouTube disembunyikan dari halaman |
 
 Tes otomatis penggabungan memakai ffmpeg asli pada file kecil berbentuk seperti stream YouTube (`tests/integration/youtube-merge.test.ts`), termasuk stream yang putus di tengah (unduhan harus gagal, bukan berhenti seolah selesai).
 

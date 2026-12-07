@@ -5,16 +5,18 @@ import type { Platform } from "@/lib/types";
 import { cn } from "@/components/ui/cn";
 import { PlatformGlyph, PLATFORM_LABEL } from "./PlatformGlyph";
 
-const PLATFORMS: { id: Platform; hint: string }[] = [
+const ALL: { id: Platform; hint: string }[] = [
   { id: "instagram", hint: "Reels · Video · Photo" },
   { id: "tiktok", hint: "Video · Slideshow" },
   { id: "pinterest", hint: "Video · Image pins" },
-  { id: "youtube", hint: youtubeEnabled() ? "Video · Shorts · Audio" : "Not online yet" },
+  { id: "youtube", hint: "Video · Shorts · Audio" },
 ];
+// YouTube is hidden while it is switched off (lib/features.ts).
+const PLATFORMS = ALL.filter((p) => p.id !== "youtube" || youtubeEnabled());
 
 export function PlatformTabs({ value, onChange }: { value: Platform; onChange: (p: Platform) => void }) {
   return (
-    <div role="tablist" aria-label="Choose a platform" className="grid grid-cols-4 gap-1.5 rounded-2xl bg-canvas/60 p-1.5 ring-1 ring-line">
+    <div role="tablist" aria-label="Choose a platform" className={cn("grid gap-1.5 rounded-2xl bg-canvas/60 p-1.5 ring-1 ring-line", PLATFORMS.length === 4 ? "grid-cols-4" : "grid-cols-3")}>
       {PLATFORMS.map((p) => {
         const active = value === p.id;
         return (

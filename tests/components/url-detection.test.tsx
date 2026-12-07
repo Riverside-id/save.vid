@@ -40,14 +40,17 @@ describe("URL field platform detection", () => {
     expect(screen.getByText(/TikTok link detected\. Use a link to a single TikTok video or photo post\./)).toBeTruthy();
     type("https://example.com/video");
     expect(screen.queryByTestId("link-detection")).toBeNull();
-    expect(screen.getByText(/doesn't look like an Instagram, TikTok, Pinterest or YouTube link/)).toBeTruthy();
+    expect(screen.getByText(/doesn't look like an Instagram, TikTok or Pinterest link/)).toBeTruthy();
   });
 
-  it("detects a YouTube Short and switches to the YouTube tab", () => {
+  // YouTube is off by default (paused); with YOUTUBE_ENABLED=1 see tests/components/youtube-switch.test.tsx.
+  it("recognises a YouTube Short but says YouTube is turned off, keeping the current tab", () => {
     render(<Downloader />);
     type("https://youtube.com/shorts/aqz-KE-bpKQ?feature=share");
     expect(screen.getByTestId("link-detection").dataset.platform).toBe("youtube");
-    expect(screen.getByText(/YouTube Short detected/)).toBeTruthy();
-    expect(screen.getByRole("tab", { name: /YouTube/ }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByText(/YouTube downloads are turned off for now/)).toBeTruthy();
+    expect(screen.queryByText(/ready to download/)).toBeNull();
+    expect(screen.queryByRole("tab", { name: /YouTube/ })).toBeNull();
+    expect(screen.getByRole("tab", { name: /Instagram/ }).getAttribute("aria-selected")).toBe("true");
   });
 });

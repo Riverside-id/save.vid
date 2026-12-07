@@ -4,7 +4,7 @@ import { useRef } from "react";
 import { ArrowDownToLine, CircleAlert, CircleCheck, ClipboardPaste, Link2, LoaderCircle, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/components/ui/cn";
-import { listPlatforms, platformNames, youtubeEnabled, YOUTUBE_OFFLINE_MESSAGE } from "@/lib/features";
+import { listPlatforms, platformNames, youtubeEnabled, YOUTUBE_OFF_MESSAGE } from "@/lib/features";
 import type { Platform } from "@/lib/types";
 import type { LinkDetection } from "@/lib/url";
 import { PlatformGlyph, PLATFORM_LABEL } from "./PlatformGlyph";
@@ -77,7 +77,7 @@ export function UrlForm({
   const status: { tone: "muted" | "ok" | "warn" | "error"; text: string } = error
     ? { tone: "error", text: error }
     : youtubeOff
-      ? { tone: "warn", text: YOUTUBE_OFFLINE_MESSAGE }
+      ? { tone: "warn", text: YOUTUBE_OFF_MESSAGE }
       : detection.state === "ready"
       ? { tone: "ok", text: `${detection.label} detected — ready to download.` }
       : detection.state === "partial"

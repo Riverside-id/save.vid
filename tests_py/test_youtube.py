@@ -250,12 +250,12 @@ def test_pinterest_still_reports_embedded_youtube_videos():
 @pytest.mark.parametrize(
     "env,expected",
     [
-        ({}, True),  # local machine / own server
-        ({"VERCEL": "1"}, False),  # YouTube's bot check blocks Vercel (7 Dec 2026)
-        ({"VERCEL": "1", "YOUTUBE_ENABLED": "1"}, True),
+        ({}, False),  # paused since 7 Dec 2026: off unless switched on
+        ({"VERCEL": "1"}, False),
+        ({"YOUTUBE_ENABLED": "1"}, True),
+        ({"VERCEL": "1", "YOUTUBE_ENABLED": "true"}, True),
         ({"YOUTUBE_ENABLED": "0"}, False),
-        ({"YOUTUBE_ENABLED": "off"}, False),
-        ({"VERCEL": "1", "YOUTUBE_ENABLED": "maybe"}, False),
+        ({"YOUTUBE_ENABLED": "maybe"}, False),
     ],
 )
 def test_youtube_switch(monkeypatch, env, expected):
@@ -266,10 +266,9 @@ def test_youtube_switch(monkeypatch, env, expected):
     assert youtube_enabled() is expected
 
 
-def test_service_says_youtube_is_not_online_yet_without_asking_youtube(monkeypatch):
+def test_service_says_youtube_is_turned_off_without_asking_youtube(monkeypatch):
     reset_memory_limiter()
     service.clear_cache()
-    monkeypatch.setenv("VERCEL", "1")
     monkeypatch.delenv("YOUTUBE_ENABLED", raising=False)
 
     def fake_extract(url, extractor, timeout):
@@ -278,13 +277,12 @@ def test_service_says_youtube_is_not_online_yet_without_asking_youtube(monkeypat
     monkeypatch.setattr(service, "extract_info", fake_extract)
     status, body, _ = service.resolve(f"https://youtu.be/{VID}", "203.0.113.9")
     assert status == 422 and body["error"]["code"] == "UNSUPPORTED_URL"
-    assert "isn't available on the online version yet" in body["error"]["message"]
+    assert body["error"]["message"].startswith("YouTube downloads are turned off for now.")
 
 
 def test_service_resolves_youtube_through_the_youtube_extractor(monkeypatch):
     reset_memory_limiter()
-    monkeypatch.delenv("VERCEL", raising=False)
-    monkeypatch.delenv("YOUTUBE_ENABLED", raising=False)
+    monkeypatch.setenv("YOUTUBE_ENABLED", "1")
     service.clear_cache()
     calls = []
 

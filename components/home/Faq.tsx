@@ -2,7 +2,7 @@ import { ChevronDown } from "lucide-react";
 import { SectionHeading } from "@/components/ui/SectionHeading";
 import { listPlatforms, youtubeEnabled } from "@/lib/features";
 
-const FAQ = [
+const ALL: { q: string; a: string; youtube?: boolean }[] = [
   {
     q: "Is Social Saver free?",
     a: "Yes. There is no account, subscription or app to install.",
@@ -25,9 +25,8 @@ const FAQ = [
   },
   {
     q: "Does it work with YouTube?",
-    a: youtubeEnabled()
-      ? "Yes, for public videos and Shorts. YouTube keeps picture and sound in separate files, so our server joins them into one MP4 (H.264, up to 1080p) while you download — nothing is re-encoded. You can also take just the audio as MP3 or M4A. Private, members-only, age-restricted, paid and live videos aren't supported, and if YouTube asks our server to prove it isn't a bot, we tell you instead of working around it."
-      : "Not on the online version yet. YouTube asks our server to sign in to prove it isn't a bot, and Social Saver never signs in or works around that check — so rather than give you a button that fails, YouTube stays off here until it works for everyone. Instagram, TikTok and Pinterest work as usual.",
+    a: "Yes, for public videos and Shorts. YouTube keeps picture and sound in separate files, so our server joins them into one MP4 (H.264, up to 1080p) while you download — nothing is re-encoded. You can also take just the audio as MP3 or M4A. Private, members-only, age-restricted, paid and live videos aren't supported, and if YouTube asks our server to prove it isn't a bot, we tell you instead of working around it.",
+    youtube: true,
   },
   {
     q: "Which formats can I get?",
@@ -46,6 +45,9 @@ const FAQ = [
     a: "Only if you have the right to. Content belongs to its creators. Download your own posts, content you have permission to use, or material licensed for reuse — and credit the creator.",
   },
 ];
+
+// The YouTube answer is hidden while YouTube is switched off (lib/features.ts).
+const FAQ = ALL.filter((item) => !item.youtube || youtubeEnabled());
 
 export function Faq() {
   return (

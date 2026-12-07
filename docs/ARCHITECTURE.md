@@ -64,9 +64,9 @@ Desain:
 
 **Di Vercel YouTube dimatikan (uji 7 Des 2026).** Dari Vercel (Python Function, region `sin1`), YouTube menjawab *"Sign in to confirm you're not a bot"* dan tidak memberi satu format pun. Melewatinya butuh cookie akun, PO token, atau penyamaran, dan itu semua tidak kami lakukan. Selain itu, karena URL terikat IP, resolver (Python Function) dan proxy (Node Function) harus keluar dari IP yang sama, padahal di Vercel keduanya fungsi terpisah.
 
-Karena itu ada saklar `YOUTUBE_ENABLED` (default: mati bila env `VERCEL` ada):
-- `api/_lib/config.py` → resolver langsung menjawab `UNSUPPORTED_URL` "YouTube isn't available on the online version yet…" tanpa menghubungi YouTube.
-- `next.config.ts` → `NEXT_PUBLIC_YOUTUBE_ENABLED` diisi saat build (`lib/features.ts`): tab YouTube bertuliskan "Not online yet", link YouTube langsung diberi pesan yang sama (tanpa request ke server), dan teks halaman, FAQ, metadata serta tabel dukungan tidak mengklaim YouTube.
+Karena itu ada saklar `YOUTUBE_ENABLED`. Sejak 7 Des 2026 YouTube **dijeda** atas keputusan pemilik: default mati di mana pun, hidup hanya dengan `YOUTUBE_ENABLED=1`.
+- `api/_lib/config.py` → resolver langsung menjawab `UNSUPPORTED_URL` "YouTube downloads are turned off for now…" tanpa menghubungi YouTube.
+- `next.config.ts` → `NEXT_PUBLIC_YOUTUBE_ENABLED` diisi saat build (`lib/features.ts`): tab YouTube, jawaban FAQ YouTube dan baris YouTube di tabel dukungan disembunyikan; teks halaman dan metadata hanya menyebut Instagram, TikTok, Pinterest. Link YouTube yang ditempel tetap dikenali dan langsung diberi pesan yang sama (tanpa request ke server, tab tidak berpindah).
 - Di server lain yang tidak diblokir, bot check tetap dilaporkan jujur: untuk YouTube `ignore_no_formats_error` = False, jadi alasan dari YouTube ("not a bot", captcha, kunci wilayah) menjadi pesan yang jelas, bukan "no MP4 found".
 
 Agar YouTube bisa online, resolver dan proxy perlu berjalan di **satu host** yang IP-nya tidak diblokir YouTube (worker terpisah, lihat di bawah), lalu `YOUTUBE_ENABLED=1` di sana. Uji calon server dulu dengan `python3 scripts/youtube_host_check.py` (± 1 menit; memakai kode resolver yang sama, lalu membaca 10 MiB video + audio seperti proxy; hasil `PASS` / `BLOCKED` / `FAIL`). Di MacBook developer (IP rumahan, 7 Des 2026): `PASS`, ± 4 MB/s.
