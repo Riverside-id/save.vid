@@ -103,7 +103,7 @@ lib/                 Types, validasi URL klien, API client, server utils (token,
 tests/               Vitest (unit, integration, components, fixtures)
 tests_py/            pytest
 shared/              Vektor uji token lintas bahasa
-scripts/             Dev server Python, setup env, live check
+scripts/             Dev server Python, setup env, live check, cek calon server YouTube (youtube_host_check.py)
 docs/                Arsitektur & pengujian
 ```
 
