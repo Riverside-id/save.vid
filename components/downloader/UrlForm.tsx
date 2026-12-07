@@ -4,16 +4,17 @@ import { useRef } from "react";
 import { ArrowDownToLine, CircleAlert, CircleCheck, ClipboardPaste, Link2, LoaderCircle, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/components/ui/cn";
+import { listPlatforms, platformNames, youtubeEnabled, YOUTUBE_OFFLINE_MESSAGE } from "@/lib/features";
 import type { Platform } from "@/lib/types";
 import type { LinkDetection } from "@/lib/url";
 import { PlatformGlyph, PLATFORM_LABEL } from "./PlatformGlyph";
 
-const PLACEHOLDER: Record<Platform, string> = {
-  instagram: "Paste an Instagram, TikTok, Pinterest or YouTube link…",
-  tiktok: "Paste a TikTok, Instagram, Pinterest or YouTube link…",
-  pinterest: "Paste a Pinterest, Instagram, TikTok or YouTube link…",
-  youtube: "Paste a YouTube, Instagram, TikTok or Pinterest link…",
-};
+/** "Paste a TikTok, Instagram, Pinterest or YouTube link…": the chosen platform first, only platforms that work here. */
+function placeholder(platform: Platform): string {
+  const first = PLATFORM_LABEL[platform] as Parameters<typeof platformNames>[0];
+  const article = /^[AEIOU]/.test(platformNames(first)[0] ?? "") ? "an" : "a";
+  return `Paste ${article} ${listPlatforms("or", first)} link…`;
+}
 
 /** Live badge inside the input: shows which platform the pasted link belongs to. */
 function DetectionBadge({ detection }: { detection: LinkDetection }) {
@@ -72,14 +73,17 @@ export function UrlForm({
     }
   }
 
+  const youtubeOff = (detection.state === "ready" || detection.state === "partial") && detection.platform === "youtube" && !youtubeEnabled();
   const status: { tone: "muted" | "ok" | "warn" | "error"; text: string } = error
     ? { tone: "error", text: error }
-    : detection.state === "ready"
+    : youtubeOff
+      ? { tone: "warn", text: YOUTUBE_OFFLINE_MESSAGE }
+      : detection.state === "ready"
       ? { tone: "ok", text: `${detection.label} detected — ready to download.` }
       : detection.state === "partial"
         ? { tone: "warn", text: `${PLATFORM_LABEL[detection.platform]} link detected. ${detection.message}` }
         : detection.state === "unknown"
-          ? { tone: "warn", text: "This doesn't look like an Instagram, TikTok, Pinterest or YouTube link yet." }
+          ? { tone: "warn", text: `This doesn't look like an ${listPlatforms()} link yet.` }
           : { tone: "muted", text: hint };
 
   return (
@@ -116,7 +120,7 @@ export function UrlForm({
             autoCapitalize="off"
             spellCheck={false}
             enterKeyHint="go"
-            placeholder={PLACEHOLDER[platform]}
+            placeholder={placeholder(platform)}
             value={value}
             onChange={(e) => onChange(e.target.value)}
             aria-invalid={status.tone === "error"}

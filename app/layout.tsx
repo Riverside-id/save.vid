@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Plus_Jakarta_Sans } from "next/font/google";
+import { listPlatforms } from "@/lib/features";
 import "./globals.css";
 
 const jakarta = Plus_Jakarta_Sans({
@@ -11,12 +12,12 @@ const jakarta = Plus_Jakarta_Sans({
 export const metadata: Metadata = {
   title: "Social Saver — Save Your Favorite Moments",
   description:
-    "Paste a public Instagram, TikTok, Pinterest or YouTube link, preview the media and download the original file. Respect creators: only save content you own or have permission to use.",
+    `Paste a public ${listPlatforms()} link, preview the media and download the original file. Respect creators: only save content you own or have permission to use.`,
   applicationName: "Social Saver",
   robots: { index: true, follow: true },
   openGraph: {
     title: "Social Saver",
-    description: "Save your favorite public moments from Instagram, TikTok, Pinterest and YouTube. Preview first, then download.",
+    description: `Save your favorite public moments from ${listPlatforms("and")}. Preview first, then download.`,
     type: "website",
   },
 };

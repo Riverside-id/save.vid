@@ -1,5 +1,6 @@
 import { ChevronDown } from "lucide-react";
 import { SectionHeading } from "@/components/ui/SectionHeading";
+import { listPlatforms, youtubeEnabled } from "@/lib/features";
 
 const FAQ = [
   {
@@ -24,7 +25,9 @@ const FAQ = [
   },
   {
     q: "Does it work with YouTube?",
-    a: "Yes, for public videos and Shorts. YouTube keeps picture and sound in separate files, so our server joins them into one MP4 (H.264, up to 1080p) while you download — nothing is re-encoded. You can also take just the audio as MP3 or M4A. Private, members-only, age-restricted, paid and live videos aren't supported, and if YouTube asks our server to prove it isn't a bot, we tell you instead of working around it.",
+    a: youtubeEnabled()
+      ? "Yes, for public videos and Shorts. YouTube keeps picture and sound in separate files, so our server joins them into one MP4 (H.264, up to 1080p) while you download — nothing is re-encoded. You can also take just the audio as MP3 or M4A. Private, members-only, age-restricted, paid and live videos aren't supported, and if YouTube asks our server to prove it isn't a bot, we tell you instead of working around it."
+      : "Not on the online version yet. YouTube asks our server to sign in to prove it isn't a bot, and Social Saver never signs in or works around that check — so rather than give you a button that fails, YouTube stays off here until it works for everyone. Instagram, TikTok and Pinterest work as usual.",
   },
   {
     q: "Which formats can I get?",
@@ -32,7 +35,7 @@ const FAQ = [
   },
   {
     q: "Can I get just the audio from a video?",
-    a: "Yes. Every Instagram, TikTok, Pinterest or YouTube video has “Audio only” buttons: MP3 plays everywhere, M4A keeps the original audio without re-encoding. The conversion happens on our server in a temporary folder that is deleted right away. If a video has no sound, we tell you instead of giving you an empty file.",
+    a: `Yes. Every ${listPlatforms()} video has “Audio only” buttons: MP3 plays everywhere, M4A keeps the original audio without re-encoding. The conversion happens on our server in a temporary folder that is deleted right away. If a video has no sound, we tell you instead of giving you an empty file.`,
   },
   {
     q: "Do you keep a copy of what I download?",

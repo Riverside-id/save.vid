@@ -4,6 +4,7 @@ import json
 import pytest
 
 from _lib import service, youtube
+from _lib.config import youtube_enabled
 from _lib.errors import ResolveError
 from _lib.ratelimit import reset_memory_limiter
 from _lib.urls import is_allowed_media_url, parse_url
@@ -213,6 +214,12 @@ def test_youtube_options_never_run_player_javascript_or_use_cookies():
     assert "js_runtimes" not in _options("Instagram")
 
 
+def test_youtube_without_formats_is_an_error_with_youtubes_reason():
+    # Otherwise a bot check or region lock would only show up as "no MP4 found".
+    assert _options("Youtube")["ignore_no_formats_error"] is False
+    assert _options("Instagram")["ignore_no_formats_error"] is True
+
+
 @pytest.mark.parametrize(
     "message,code,words",
     [
@@ -223,6 +230,10 @@ def test_youtube_options_never_run_player_javascript_or_use_cookies():
         ("ERROR: [youtube] x: This video is DRM protected", "UNSUPPORTED_URL", "DRM"),
         ("ERROR: [youtube] x: This live event will begin in 3 hours.", "UNSUPPORTED_URL", "Live streams"),
         ("ERROR: [youtube] x: Video unavailable", "NOT_FOUND", "YouTube"),
+        ("ERROR: [youtube] x: Sign in to confirm you’re not a bot. Use --cookies", "UPSTREAM_BLOCKED", "never signs in"),
+        ("ERROR: [youtube] x: Video unavailable. YouTube is requiring a captcha challenge before playback", "UPSTREAM_BLOCKED", "bot"),
+        ("ERROR: [youtube] x: The uploader has not made this video available in your country", "NOT_FOUND", "country"),
+        ("ERROR: [youtube] x: No video formats found!", "NO_MEDIA", "MP4"),
         ("ERROR: [youtube] x: something new and strange", "UPSTREAM_ERROR", "unexpected"),
     ],
 )
@@ -236,8 +247,44 @@ def test_pinterest_still_reports_embedded_youtube_videos():
     assert map_ytdlp_error("[youtube] embedded video", "Pinterest").code == "UNSUPPORTED_URL"
 
 
+@pytest.mark.parametrize(
+    "env,expected",
+    [
+        ({}, True),  # local machine / own server
+        ({"VERCEL": "1"}, False),  # YouTube's bot check blocks Vercel (7 Dec 2026)
+        ({"VERCEL": "1", "YOUTUBE_ENABLED": "1"}, True),
+        ({"YOUTUBE_ENABLED": "0"}, False),
+        ({"YOUTUBE_ENABLED": "off"}, False),
+        ({"VERCEL": "1", "YOUTUBE_ENABLED": "maybe"}, False),
+    ],
+)
+def test_youtube_switch(monkeypatch, env, expected):
+    monkeypatch.delenv("VERCEL", raising=False)
+    monkeypatch.delenv("YOUTUBE_ENABLED", raising=False)
+    for k, v in env.items():
+        monkeypatch.setenv(k, v)
+    assert youtube_enabled() is expected
+
+
+def test_service_says_youtube_is_not_online_yet_without_asking_youtube(monkeypatch):
+    reset_memory_limiter()
+    service.clear_cache()
+    monkeypatch.setenv("VERCEL", "1")
+    monkeypatch.delenv("YOUTUBE_ENABLED", raising=False)
+
+    def fake_extract(url, extractor, timeout):
+        raise AssertionError("YouTube must not be contacted")
+
+    monkeypatch.setattr(service, "extract_info", fake_extract)
+    status, body, _ = service.resolve(f"https://youtu.be/{VID}", "203.0.113.9")
+    assert status == 422 and body["error"]["code"] == "UNSUPPORTED_URL"
+    assert "isn't available on the online version yet" in body["error"]["message"]
+
+
 def test_service_resolves_youtube_through_the_youtube_extractor(monkeypatch):
     reset_memory_limiter()
+    monkeypatch.delenv("VERCEL", raising=False)
+    monkeypatch.delenv("YOUTUBE_ENABLED", raising=False)
     service.clear_cache()
     calls = []
 

@@ -18,8 +18,9 @@ Tema Black & Pink · Next.js (App Router) + TypeScript + Tailwind CSS · Python 
 | Pinterest | Pin video | ✅ MP4 kualitas terbaik dengan audio |
 | Pinterest | Pin gambar | ✅ file asli ukuran penuh (bukan crop/resize) |
 | Pinterest | Pin yang menyematkan YouTube/Vimeo | ❌ tidak didukung |
-| YouTube | Video & Shorts (diuji 7 Des 2026) | ✅ MP4 H.264 + audio AAC asli, digabung saat diunduh tanpa encode ulang; hingga 1080p (batas `MAX_MEDIA_MB` per file) |
-| YouTube | Audio saja (diuji 7 Des 2026) | ✅ M4A AAC asli (tanpa encode ulang) atau MP3 |
+| YouTube | Video & Shorts (diuji lokal 7 Des 2026) | ✅ di server sendiri / IP rumahan: MP4 H.264 + audio AAC asli, digabung saat diunduh tanpa encode ulang; hingga 1080p (batas `MAX_MEDIA_MB` per file) |
+| YouTube | Audio saja (diuji lokal 7 Des 2026) | ✅ di server sendiri / IP rumahan: M4A AAC asli (tanpa encode ulang) atau MP3 |
+| YouTube | **Versi online (Vercel)** (diuji 7 Des 2026) | ❌ YouTube meminta server Vercel "Sign in to confirm you're not a bot" dan tidak memberi format apa pun. Kami tidak login atau mengakali pemeriksaan itu, jadi YouTube **dimatikan di Vercel** (`YOUTUBE_ENABLED`) dan situs menjelaskannya dengan jujur |
 | YouTube | Video privat, khusus member, batas umur, berbayar, live | ❌ ditolak dengan pesan jelas (tanpa login/cookie) |
 | Semua | Video → audio (MP3 / M4A) | ✅ MP3 (LAME VBR) atau M4A audio asli tanpa encode ulang |
 
@@ -74,6 +75,7 @@ Lihat [`.env.example`](.env.example).
 | `MEDIA_TOKEN_SECRET` | ✅ | Secret HMAC (≥ 32 karakter) untuk token media. Dipakai Python **dan** Node. |
 | `MEDIA_TOKEN_TTL_SECONDS` | | Masa berlaku token (default 3600). |
 | `MAX_MEDIA_MB`, `MAX_ZIP_MB`, `MAX_ZIP_ITEMS` | | Batas ukuran (default 250 MB / 300 MB / 20 file). Untuk YouTube, kualitas yang (video + audio) melebihi `MAX_MEDIA_MB` tidak ditawarkan. |
+| `YOUTUBE_ENABLED` | | `1` / `0`. Default: mati di Vercel (env `VERCEL` ada), hidup di tempat lain. Dibaca resolver Python **dan** saat build halaman (tab, teks, FAQ, tabel dukungan), jadi setelah mengubahnya perlu deploy ulang. Hidupkan hanya bila YouTube benar-benar bisa diakses dari server itu. |
 | `MERGE_TIMEOUT_SECONDS` | | Batas waktu menggabungkan video + audio YouTube (default 280, di bawah batas 300 s Vercel). |
 | `RATE_LIMIT_RESOLVE_PER_MIN`, `RATE_LIMIT_MEDIA_PER_MIN`, `RATE_LIMIT_ZIP_PER_MIN` | | Rate limit per IP. |
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | | Rate limit terdistribusi (disarankan untuk produksi). |
@@ -89,7 +91,7 @@ Lihat [`.env.example`](.env.example).
    ```
 4. Promote ke Production hanya setelah uji di atas lulus. IP datacenter bisa diperlakukan berbeda oleh Instagram/TikTok/YouTube — bila diblokir, lihat opsi worker di `docs/ARCHITECTURE.md`.
 
-> Proyek Vercel `save-vid` saat ini **tidak tersambung ke GitHub**: push ke `main` tidak men-deploy apa pun. Deploy dilakukan dari folder ini dengan Vercel CLI — `vercel deploy` (preview), lalu `vercel deploy --prod`. Situs ini tidak memakai service worker, jadi setiap pengunjung (termasuk di HP) langsung mendapat versi terbaru setelah deploy production.
+> Proyek Vercel `save-vid` **tersambung ke GitHub**: setiap push ke `main` langsung men-deploy **Production** (https://save-vid-six.vercel.app), tanpa langkah preview. Jadi uji dulu perubahan berisiko di preview dari folder ini (`vercel deploy`, lalu `vercel curl` karena preview dilindungi) **sebelum** push ke `main`. Periksa hasil deploy dengan `vercel ls`. Situs ini tidak memakai service worker, jadi setiap pengunjung (termasuk di HP) langsung mendapat versi terbaru setelah deploy production.
 
 ## Struktur folder
 

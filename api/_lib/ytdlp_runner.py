@@ -66,6 +66,9 @@ def _options(extractor: str) -> dict:
         opts.update(
             {
                 "js_runtimes": {},  # never run YouTube's player JavaScript (see module docstring)
+                # A video without formats is an error here (bot check, live event, region lock…), so the
+                # user gets YouTube's reason instead of "no MP4 found".
+                "ignore_no_formats_error": False,
                 # HLS playlists are not offered (only progressive files are), so skip fetching them.
                 "extractor_args": {"youtube": {"skip": ["hls", "translated_subs"]}},
             }
@@ -76,7 +79,7 @@ def _options(extractor: str) -> dict:
 # YouTube-specific texts, checked before the shared list below.
 _YOUTUBE_ERRORS: list[tuple[re.Pattern, str, str]] = [
     (
-        re.compile(r"not a bot", re.I),
+        re.compile(r"not a bot|captcha", re.I),
         "UPSTREAM_BLOCKED",
         "YouTube is asking this server to sign in to prove it isn't a bot. Social Saver never signs in or works around "
         "this check, so YouTube videos can't be fetched from this server right now.",
@@ -106,6 +109,16 @@ _YOUTUBE_ERRORS: list[tuple[re.Pattern, str, str]] = [
         re.compile(r"private video", re.I),
         "LOGIN_REQUIRED",
         "This YouTube video is private. Social Saver only works with public videos.",
+    ),
+    (
+        re.compile(r"not made this video available in your country|geo[- ]?restrict", re.I),
+        "NOT_FOUND",
+        "This video isn't available in the country our server runs in.",
+    ),
+    (
+        re.compile(r"no video formats found", re.I),
+        "NO_MEDIA",
+        "YouTube offered no MP4 version of this video that Social Saver can download.",
     ),
 ]
 

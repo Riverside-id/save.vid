@@ -1,5 +1,6 @@
 "use client";
 
+import { youtubeEnabled } from "@/lib/features";
 import type { Platform } from "@/lib/types";
 import { cn } from "@/components/ui/cn";
 import { PlatformGlyph, PLATFORM_LABEL } from "./PlatformGlyph";
@@ -8,7 +9,7 @@ const PLATFORMS: { id: Platform; hint: string }[] = [
   { id: "instagram", hint: "Reels · Video · Photo" },
   { id: "tiktok", hint: "Video · Slideshow" },
   { id: "pinterest", hint: "Video · Image pins" },
-  { id: "youtube", hint: "Video · Shorts · Audio" },
+  { id: "youtube", hint: youtubeEnabled() ? "Video · Shorts · Audio" : "Not online yet" },
 ];
 
 export function PlatformTabs({ value, onChange }: { value: Platform; onChange: (p: Platform) => void }) {

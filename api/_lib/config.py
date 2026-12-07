@@ -8,6 +8,18 @@ from dataclasses import dataclass
 from .errors import ResolveError
 
 
+def youtube_enabled() -> bool:
+    """YOUTUBE_ENABLED=1/0. Off by default on Vercel: YouTube asks Vercel's servers to sign in to prove
+    they aren't a bot (checked 7 Dec 2026), and Social Saver never signs in or works around that check.
+    Keep in sync with next.config.ts (NEXT_PUBLIC_YOUTUBE_ENABLED)."""
+    raw = os.environ.get("YOUTUBE_ENABLED", "").strip().lower()
+    if raw in ("1", "true", "yes", "on"):
+        return True
+    if raw in ("0", "false", "no", "off"):
+        return False
+    return not os.environ.get("VERCEL")
+
+
 def _int(name: str, default: int, lo: int, hi: int) -> int:
     raw = os.environ.get(name, "").strip()
     try:
@@ -27,6 +39,7 @@ class Config:
     upstash_token: str
     # Same variable and default as the Node proxy (lib/server/env.ts): files above it are refused there.
     max_media_bytes: int = 250 * 1024 * 1024
+    youtube_enabled: bool = True
 
 
 def load_config() -> Config:
@@ -44,4 +57,5 @@ def load_config() -> Config:
         upstash_url=os.environ.get("UPSTASH_REDIS_REST_URL", "").strip().rstrip("/"),
         upstash_token=os.environ.get("UPSTASH_REDIS_REST_TOKEN", "").strip(),
         max_media_bytes=_int("MAX_MEDIA_MB", 250, 1, 2048) * 1024 * 1024,
+        youtube_enabled=youtube_enabled(),
     )

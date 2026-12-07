@@ -1,5 +1,6 @@
 import { AudioLines, Eye, FolderDown, Gauge, ShieldCheck, Sparkles } from "lucide-react";
 import { SectionHeading } from "@/components/ui/SectionHeading";
+import { listPlatforms } from "@/lib/features";
 
 const FEATURES = [
   {
@@ -15,7 +16,7 @@ const FEATURES = [
   {
     icon: AudioLines,
     title: "Video to audio",
-    body: "Turn any Instagram, TikTok, Pinterest or YouTube video into an MP3, or keep the original audio as M4A.",
+    body: `Turn any ${listPlatforms()} video into an MP3, or keep the original audio as M4A.`,
   },
   {
     icon: FolderDown,

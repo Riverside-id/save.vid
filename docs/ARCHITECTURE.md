@@ -62,7 +62,14 @@ Desain:
 - Pratinjau video di halaman tidak ditawarkan untuk YouTube (file baru dibentuk saat diunduh, tidak bisa di-*seek*); thumbnail resmi (`i.ytimg.com`, ukuran terbesar yang benar-benar ada) dipakai sebagai gambar.
 - Tidak pernah: login, cookie, PO token, menyamar sebagai browser, menjalankan JavaScript player YouTube, atau mengakali pemeriksaan bot. Bila YouTube meminta "Sign in to confirm you're not a bot", pengguna mendapat `UPSTREAM_BLOCKED` dengan pesan jujur.
 
-**Catatan Vercel:** karena URL terikat IP, resolver (Python Function) dan proxy (Node Function) harus keluar dari IP yang sama. Di Vercel keduanya fungsi terpisah, dan YouTube sering memblokir IP datacenter. Hasil uji di Vercel dicatat di `docs/TESTING.md`; bila gagal, YouTube butuh worker terpisah (lihat di bawah) tempat resolver dan proxy berjalan di satu host.
+**Di Vercel YouTube dimatikan (uji 7 Des 2026).** Dari Vercel (Python Function, region `sin1`), YouTube menjawab *"Sign in to confirm you're not a bot"* dan tidak memberi satu format pun. Melewatinya butuh cookie akun, PO token, atau penyamaran, dan itu semua tidak kami lakukan. Selain itu, karena URL terikat IP, resolver (Python Function) dan proxy (Node Function) harus keluar dari IP yang sama, padahal di Vercel keduanya fungsi terpisah.
+
+Karena itu ada saklar `YOUTUBE_ENABLED` (default: mati bila env `VERCEL` ada):
+- `api/_lib/config.py` → resolver langsung menjawab `UNSUPPORTED_URL` "YouTube isn't available on the online version yet…" tanpa menghubungi YouTube.
+- `next.config.ts` → `NEXT_PUBLIC_YOUTUBE_ENABLED` diisi saat build (`lib/features.ts`): tab YouTube bertuliskan "Not online yet", link YouTube langsung diberi pesan yang sama (tanpa request ke server), dan teks halaman, FAQ, metadata serta tabel dukungan tidak mengklaim YouTube.
+- Di server lain yang tidak diblokir, bot check tetap dilaporkan jujur: untuk YouTube `ignore_no_formats_error` = False, jadi alasan dari YouTube ("not a bot", captcha, kunci wilayah) menjadi pesan yang jelas, bukan "no MP4 found".
+
+Agar YouTube bisa online, resolver dan proxy perlu berjalan di **satu host** yang IP-nya tidak diblokir YouTube (worker terpisah, lihat di bawah), lalu `YOUTUBE_ENABLED=1` di sana.
 
 ## TikTok — Node, satu sesi per unduhan
 
