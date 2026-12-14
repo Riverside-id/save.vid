@@ -1,6 +1,6 @@
 # Social Saver
 
-**Save Your Favorite Moments.** Website untuk menyimpan video dan foto dari postingan **publik** Instagram, TikTok, dan Pinterest: tempel link → lihat preview → unduh file asli.
+**Save Your Favorite Moments.** Website untuk menyimpan video dan foto dari postingan **publik** Instagram, TikTok, dan Pinterest: tempel link → lihat preview → unduh file asli. Ada juga **Remove BG**: hapus latar foto sendiri dengan hasil PNG transparan seukuran foto aslinya (HD), diproses di browser.
 
 Tema Black & Pink · Next.js (App Router) + TypeScript + Tailwind CSS · Python (yt-dlp) · siap di-deploy ke Vercel.
 
@@ -19,6 +19,7 @@ Tema Black & Pink · Next.js (App Router) + TypeScript + Tailwind CSS · Python 
 | Pinterest | Pin gambar | ✅ file asli ukuran penuh (bukan crop/resize) |
 | Pinterest | Pin yang menyematkan YouTube/Vimeo | ❌ tidak didukung |
 | Semua | Video → audio (MP3 / M4A) | ✅ MP3 (LAME VBR) atau M4A audio asli tanpa encode ulang |
+| Foto sendiri | Hapus latar / Remove BG (`/remove-bg`) | ✅ PNG transparan seukuran foto asli (diuji sampai 3200×4000 px, 14 Des 2026); foto tidak diunggah |
 
 Detail & bukti: [`docs/TESTING.md`](docs/TESTING.md). Arsitektur & alasan teknis: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
@@ -34,6 +35,7 @@ Detail & bukti: [`docs/TESTING.md`](docs/TESTING.md). Arsitektur & alasan teknis
 | Proxy media (streaming, Range) | `app/api/media/route.ts` | Node |
 | ZIP streaming | `app/api/zip/route.ts` | Node |
 | Video → audio (ffmpeg) | `app/api/audio/route.ts`, `lib/server/audio.ts` | Node + `ffmpeg-static` |
+| Hapus latar foto | `app/remove-bg/`, `components/removebg/`, `lib/removebg/` | **Browser pengunjung** (Web Worker, WebGPU atau WebAssembly) — tanpa server |
 | Kontrak API (types) | `lib/types.ts` | — |
 
 ## Menjalankan secara lokal
@@ -88,9 +90,10 @@ Lihat [`.env.example`](.env.example).
 
 ```
 api/                 Vercel Python Function (resolver Instagram) + _lib (validasi, token, rate limit, yt-dlp)
-app/                 Halaman & route handler Next.js (media, zip, tiktok)
-components/          UI reusable (ui/, layout/, home/, downloader/)
+app/                 Halaman & route handler Next.js (media, zip, tiktok, audio) + halaman remove-bg
+components/          UI reusable (ui/, layout/, home/, downloader/, removebg/)
 lib/                 Types, validasi URL klien, API client, server utils (token, allowlist, upstream, tiktok)
+lib/removebg/        Hapus latar di browser: pengaturan & helper (config), mesin (engine), worker model AI
 tests/               Vitest (unit, integration, components, fixtures)
 tests_py/            pytest
 shared/              Vektor uji token lintas bahasa
@@ -99,5 +102,7 @@ docs/                Arsitektur & pengujian
 ```
 
 ## Pemeliharaan
+
+Remove BG memakai model `studioludens/birefnet-lite-512` (lisensi MIT) yang dikunci ke satu revisi di `lib/removebg/config.ts`; ganti model atau revisi hanya setelah uji nyata di browser (lihat `docs/TESTING.md`).
 
 Platform sering berubah. Jika ekstraksi Instagram gagal massal: perbarui `yt-dlp` di `requirements.txt`, jalankan `npm run test:py` dan uji live, lalu deploy. Jika struktur halaman TikTok berubah, sesuaikan `lib/server/tiktok.ts` (+ fixture di `tests/fixtures/tiktok.ts`).

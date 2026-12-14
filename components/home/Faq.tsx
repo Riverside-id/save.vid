@@ -31,6 +31,10 @@ const FAQ = [
     a: "Yes. Every Instagram, TikTok or Pinterest video has “Audio only” buttons: MP3 plays everywhere, M4A keeps the original audio without re-encoding. The conversion happens on our server in a temporary folder that is deleted right away. If a video has no sound, we tell you instead of giving you an empty file.",
   },
   {
+    q: "Can I remove the background from a photo?",
+    a: "Yes — open Remove BG from the menu. You get a transparent PNG at your photo's full size, or the cut-out on a colour of your choice. The work is done by an AI model inside your own browser, so the photo is never uploaded; the first use downloads the model (about 100 MB) once.",
+  },
+  {
     q: "Do you keep a copy of what I download?",
     a: "No. Files are streamed from the platform straight to you. Nothing is written to permanent storage, and we don't keep a history of links.",
   },

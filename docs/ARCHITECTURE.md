@@ -67,6 +67,23 @@ Desain (`lib/server/tiktok.ts`, `app/api/tiktok/route.ts`):
 - MP3: LAME VBR `-q:a 2` (± 190 kbps). M4A: trek AAC asli disalin tanpa encode ulang (fallback encode AAC bila codec tidak bisa disalin).
 - Video tanpa trek audio → `422 NO_AUDIO` dengan pesan jujur; UI tidak menampilkan tombol audio untuk video yang diketahui tanpa suara.
 
+## Hapus latar foto (Remove BG) — sepenuhnya di browser
+
+```
+foto ──▶ salinan kecil 512×512 ──▶ Web Worker (model AI) ──▶ mask
+foto asli + mask ──▶ canvas seukuran foto ──▶ PNG transparan (atau di atas warna → PNG/JPG)
+```
+
+- **Foto tidak pernah diunggah.** Tidak ada route server untuk fitur ini. Yang diambil dari internet hanya berkas model (Hugging Face, ± 94 MB) dan runtime ONNX (jsDelivr, ± 5 MB saat diunduh) — sekali saja, lalu disimpan cache browser (diperiksa lewat Cache API: bobot model diambil dari revisi yang dikunci).
+- **Arti "HD" di sini:** model hanya menggambar *mask* dari salinan kecil; potongan akhirnya dibuat dari piksel foto asli pada resolusi aslinya (`lib/removebg/engine.ts`, komposisi `destination-in`). Foto 12 MP menghasilkan PNG 12 MP. Batas atas 25 MP (`MAX_OUTPUT_PIXELS`); di atas itu foto diperkecil dan halaman mengatakannya. Foto kecil tetap kecil — tidak ada pembesaran palsu, dan lencana HD/Full HD/4K hanya muncul bila pikselnya memang ada.
+- **Model:** `studioludens/birefnet-lite-512` (BiRefNet lite, lisensi MIT), bobot 16-bit, dikunci ke satu revisi (`MODEL.revision`). Dipilih setelah dibandingkan dengan ORMBG pada foto yang sama: ORMBG bagus untuk orang, tetapi benda (gitar) jadi setengah tembus pandang. RMBG-1.4/2.0 (non-komersial) dan konversi ISNet (AGPL) tidak dipakai karena lisensinya.
+- **Dua mesin, satu berkas model:** WebGPU bila browser mendukung (perlu `shader-f16`), jika tidak WebAssembly. Bila WebGPU gagal atau mengembalikan mask kosong, worker otomatis mengulang di WebAssembly dan halaman memberi tahu.
+- **Perapian mask** (`cleanMask`): sisa kabut latar dijadikan 0 dan subjek dijadikan 255 penuh; tepi lembut di antaranya dibiarkan.
+- **Canvas di ponsel:** ukuran canvas maksimum berbeda-beda dan kegagalannya diam-diam, jadi mesin menguji canvas dulu dan turun bertahap (25 → 16,7 → 8,3 → 4,2 → 2,1 MP) sampai ada yang benar-benar berfungsi.
+- **Batas yang diketahui:** mask berasal dari 512 px, jadi pada foto sangat besar tepi potongan agak lembut bila diperbesar penuh (terukur ± 14–20 px pada lebar 3200 px) dan detail halus (rambut lepas, kaca) bisa hilang. WebAssembly berjalan satu thread (multi-thread butuh header COOP/COEP, belum dipasang).
+- **Build:** paket `@huggingface/transformers` ikut membawa `onnxruntime-node`, yang saat install di Linux mengunduh biner CUDA ratusan MB. Fitur ini hanya berjalan di browser, jadi `vercel.json` memasang `ONNXRUNTIME_NODE_INSTALL=skip` — build lebih cepat dan tidak bergantung pada unduhan yang tidak dipakai.
+- **Pihak ketiga:** `huggingface.co` dan `cdn.jsdelivr.net` melihat alamat IP pengunjung saat unduhan pertama (seperti CDN mana pun), tetapi tidak pernah menerima fotonya.
+
 ## Batas Vercel yang diperhitungkan
 
 | Batas | Nilai (dok. Vercel, 2026) | Penanganan |

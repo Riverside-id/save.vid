@@ -6,7 +6,7 @@ export type SupportStatus = "working" | "preview" | "unavailable" | "untested";
 
 export interface SupportRow {
   feature: string;
-  platform: "Instagram" | "TikTok" | "Pinterest" | "All";
+  platform: "Instagram" | "TikTok" | "Pinterest" | "All" | "Photos";
   status: SupportStatus;
   detail: string;
 }
@@ -24,5 +24,11 @@ export const SUPPORT_MATRIX: SupportRow[] = [
   { platform: "Pinterest", feature: "Video pins", status: "working", detail: "MP4 with sound (e.g. 1080×1920), also for stream-only pins; no watermark added." },
   { platform: "Pinterest", feature: "Image pins", status: "working", detail: "The original upload at full size — never a cropped or resized copy." },
   { platform: "All", feature: "Video → audio (MP3 / M4A)", status: "working", detail: "Audio from any supported video; silent videos are reported, not faked." },
+  {
+    platform: "Photos",
+    feature: "Remove background (HD)",
+    status: "working",
+    detail: "Transparent PNG at the photo's own size, made in your browser. Tested up to 3200×4000 px on 14 Dec 2026.",
+  },
   { platform: "Pinterest", feature: "Pins embedding other sites", status: "unavailable", detail: "Pins that only embed a YouTube/Vimeo video aren't supported." },
 ];

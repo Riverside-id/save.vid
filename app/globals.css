@@ -82,6 +82,11 @@
   animation: var(--animate-shimmer);
 }
 
+/* Behind a transparent cut-out (Remove background): the usual light checkerboard. */
+.checkerboard {
+  background: repeating-conic-gradient(#e4e4e7 0% 25%, #ffffff 0% 50%) 50% / 20px 20px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

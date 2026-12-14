@@ -1,3 +1,5 @@
+import Link from "next/link";
+import { ArrowRight, Eraser } from "lucide-react";
 import { Downloader } from "@/components/downloader/Downloader";
 
 export function Hero() {
@@ -26,6 +28,21 @@ export function Hero() {
         <div className="mt-8 sm:mt-10">
           <Downloader />
         </div>
+        <Link
+          href="/remove-bg"
+          className="group mt-4 flex items-center gap-3 rounded-2xl bg-surface p-4 ring-1 ring-line transition-all hover:ring-brand/40"
+        >
+          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand/12 text-brand-soft ring-1 ring-brand/25">
+            <Eraser className="size-5" aria-hidden />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-bold">New: remove a photo&apos;s background in HD</span>
+            <span className="block text-xs leading-relaxed text-muted">
+              A transparent PNG at your photo&apos;s full size. It runs in your browser — nothing is uploaded.
+            </span>
+          </span>
+          <ArrowRight className="size-5 shrink-0 text-muted transition-transform group-hover:translate-x-0.5 group-hover:text-brand-soft" aria-hidden />
+        </Link>
       </div>
     </section>
   );
