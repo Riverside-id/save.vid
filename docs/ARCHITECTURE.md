@@ -72,7 +72,7 @@ Desain (`lib/server/tiktok.ts`, `app/api/tiktok/route.ts`):
 ```
 foto ──▶ salinan kecil 512×512 ──▶ Web Worker (model AI) ──▶ mask
 foto + mask ──▶ tepi digambar ulang dari foto itu sendiri (refine.ts) ──▶ mask tajam
-foto asli + mask tajam ──▶ canvas seukuran foto ──▶ PNG transparan (atau di atas warna → PNG/JPG)
+foto asli + mask tajam ──▶ canvas seukuran foto ──▶ PNG transparan, atau JPG berlatar putih (atau di atas warna pilihan → PNG/JPG)
 ```
 
 - **Foto tidak pernah diunggah.** Tidak ada route server untuk fitur ini. Yang diambil dari internet hanya berkas model (Hugging Face, ± 94 MB) dan runtime ONNX (jsDelivr, ± 5 MB saat diunduh) — sekali saja, lalu disimpan cache browser (diperiksa lewat Cache API: bobot model diambil dari revisi yang dikunci).

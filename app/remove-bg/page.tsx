@@ -8,7 +8,7 @@ import { MODEL } from "@/lib/removebg/config";
 export const metadata: Metadata = {
   title: "Remove Background in HD — Social Saver",
   description:
-    "Remove the background from a photo and download a transparent PNG at the photo's full resolution. Free, no sign-up, and it runs in your browser: the photo never leaves your device.",
+    "Remove the background from a photo and download a transparent PNG, or a JPG, at the photo's full resolution. Free, no sign-up, and it runs in your browser: the photo never leaves your device.",
   openGraph: {
     title: "Remove Background in HD — Social Saver",
     description: "A clean cut-out at your photo's full resolution. Runs in your browser — nothing is uploaded.",
@@ -54,6 +54,10 @@ const FAQ = [
   {
     q: "Can I use a coloured background?",
     a: "Yes. After the background is removed you can pick white, black, red, blue or any colour, and download the result as PNG or JPG at full size.",
+  },
+  {
+    q: "Can I download a JPG instead of a PNG?",
+    a: "Yes. Both are always offered, at full size. Only a PNG can be transparent, so a JPG saved with the transparent background comes on white; pick a colour first if you want another one. JPG files are smaller, PNG loses nothing.",
   },
 ];
 

@@ -35,6 +35,9 @@ const BACKGROUNDS: { label: string; color: string | null }[] = [
   { label: "Blue", color: "#0a4fd6" },
 ];
 
+/** A JPG can't be transparent: saved without a chosen colour, it gets this one. */
+const JPG_BACKGROUND = "#ffffff";
+
 function errorCode(error: unknown): RemoveBgErrorCode {
   const code = (error as { code?: string } | null)?.code;
   return code && code in ERROR_TEXT ? (code as RemoveBgErrorCode) : "FAILED";
@@ -155,12 +158,13 @@ export function RemoveBg() {
 
   const pick = () => inputRef.current?.click();
 
-  async function exportWithBackground(format: "png" | "jpg") {
-    if (state.status !== "done" || !background) return;
+  /** Saves the cut-out on a solid colour: the chosen one, or `color` when the background is transparent. */
+  async function exportWithBackground(format: "png" | "jpg", color: string | null = background) {
+    if (state.status !== "done" || !color) return;
     setExporting(format);
     setExportFailed(false);
     try {
-      saveBlob(await withBackground(state.cutout.blob, background, format), cutoutName(state.name, format));
+      saveBlob(await withBackground(state.cutout.blob, color, format), cutoutName(state.name, format));
     } catch {
       setExportFailed(true);
     } finally {
@@ -351,10 +355,22 @@ export function RemoveBg() {
                 </Button>
               </>
             ) : (
-              <ButtonLink size="lg" href={state.fileUrl} download={cutoutName(state.name)} className="h-14 rounded-2xl px-7">
-                <ArrowDownToLine className="size-5" aria-hidden />
-                Download PNG
-              </ButtonLink>
+              <>
+                <ButtonLink size="lg" href={state.fileUrl} download={cutoutName(state.name)} className="h-14 rounded-2xl px-7">
+                  <ArrowDownToLine className="size-5" aria-hidden />
+                  Download PNG
+                </ButtonLink>
+                <Button
+                  variant="secondary"
+                  size="lg"
+                  onClick={() => exportWithBackground("jpg", JPG_BACKGROUND)}
+                  disabled={exporting !== null}
+                  className="h-14 rounded-2xl px-6"
+                >
+                  {exporting === "jpg" ? <LoaderCircle className="size-5 animate-spin" aria-hidden /> : <ArrowDownToLine className="size-5" aria-hidden />}
+                  Download JPG
+                </Button>
+              </>
             )}
             <Button variant="ghost" size="lg" onClick={pick} className="h-14 rounded-2xl">
               <RotateCcw className="size-4" aria-hidden />
@@ -366,7 +382,7 @@ export function RemoveBg() {
               ? "That file couldn't be made on this device. The transparent PNG still works."
               : background
                 ? "PNG is lossless; JPG is smaller. Both are full size."
-                : `Transparent PNG, ${state.cutout.width} × ${state.cutout.height} px — no watermark, nothing uploaded.`}
+                : `Transparent PNG, ${state.cutout.width} × ${state.cutout.height} px — no watermark, nothing uploaded. JPG can't be transparent, so it is saved on white; pick a colour above for another one.`}
           </p>
         </div>
       ) : null}

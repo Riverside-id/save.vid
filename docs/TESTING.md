@@ -10,7 +10,7 @@ npm run check      # lint + typecheck + semua test + production build
 
 Yang dicakup antara lain: validasi URL (termasuk input berbahaya), token HMAC lintas bahasa (vektor di `shared/token-vector.json` dibuat Python, diverifikasi TypeScript), allowlist CDN, redirect ke host terlarang, batas ukuran, Range, rate limit, ZIP (dibuka ulang dan diperiksa isinya), parsing TikTok (memastikan `downloadAddr` ber-watermark tidak pernah dipakai), dan render UI tanpa tombol palsu.
 
-Remove BG: `tests/unit/removebg-config.test.ts` (ukuran keluaran: ukuran asli selalu dicoba lebih dulu tanpa batas dari kami, lalu langkah turun untuk perangkat yang tidak sanggup; lencana HD yang jujur, nama file, pemeriksaan file termasuk batas 50 MB, klasifikasi error, perapian mask, model terkunci ke satu revisi), `tests/unit/removebg-refine.test.ts` (penajaman tepi: rata-rata jendela, garis luar yang lembut dan meleset pindah ke tepi asli foto, tiap putaran makin dekat, foto tanpa tepi → mask tidak diubah, tekstur acak tidak jadi lubang, tepi miring, butiran tidak meninggalkan piksel nyasar, salinan detail lebih besar dari salinan kerja) dan `tests/components/remove-bg.test.tsx` (alur halaman dengan mesin di-mock: pilih/tempel foto, progres, batal, error, latar warna, unduh PNG/JPG). Mesin aslinya (canvas, worker, model AI) butuh browser sungguhan, jadi diuji manual — lihat bagian di bawah.
+Remove BG: `tests/unit/removebg-config.test.ts` (ukuran keluaran: ukuran asli selalu dicoba lebih dulu tanpa batas dari kami, lalu langkah turun untuk perangkat yang tidak sanggup; lencana HD yang jujur, nama file, pemeriksaan file termasuk batas 50 MB, klasifikasi error, perapian mask, model terkunci ke satu revisi), `tests/unit/removebg-refine.test.ts` (penajaman tepi: rata-rata jendela, garis luar yang lembut dan meleset pindah ke tepi asli foto, tiap putaran makin dekat, foto tanpa tepi → mask tidak diubah, tekstur acak tidak jadi lubang, tepi miring, butiran tidak meninggalkan piksel nyasar, salinan detail lebih besar dari salinan kerja) dan `tests/components/remove-bg.test.tsx` (alur halaman dengan mesin di-mock: pilih/tempel foto, progres, batal, error, latar warna, unduh PNG/JPG — termasuk JPG berlatar putih saat latar transparan). Mesin aslinya (canvas, worker, model AI) butuh browser sungguhan, jadi diuji manual — lihat bagian di bawah.
 
 ## Uji nyata (lokal, 23 Nov 2026)
 
@@ -140,6 +140,22 @@ Waktu total diukur dari foto dipilih sampai hasil tampil; untuk foto raksasa seb
 | **Situs online** (`save-vid-six.vercel.app/remove-bg`, setelah deploy `6c81543`) | ✅ foto 8200×5466 px (44,8 MP, di atas batas lama) → PNG transparan 8200×5466 px (15,0 MB), "Same size as your photo.", tepi tajam, WebGPU; 19,1 s dari foto dipilih sampai hasil tampil. Pratinjau Vercel sebelumnya: build lolos dan halaman menyajikan teks baru (`vercel curl`) |
 
 **Belum diuji, dan ini risiko nyata dari melepas batas:** ponsel sungguhan dan perangkat bermemori kecil. Jalur cadangan hanya bekerja bila browser *melaporkan* kegagalan. Bila ponsel kehabisan memori di tengah proses, browser bisa menutup atau memuat ulang tab begitu saja — itu tidak bisa ditangkap dari dalam halaman, dan dua simulasi di atas tidak menirunya. Foto di atas ± 268 MP (batas kanvas Chromium) tidak bisa dibuat di browser untuk diuji; menurut hitungan `outputSizes` foto seperti itu turun ke ± 268 MP. Foto kamera 50–200 MP sungguhan (file 20–50 MB) juga belum dicoba.
+
+## Uji unduhan JPG Remove BG (lokal, 14 Des 2026)
+
+Sebelumnya tombol "Download JPG" hanya muncul setelah warna latar dipilih. Sekarang PNG dan JPG selalu ditawarkan. JPG tidak bisa transparan, jadi dengan latar transparan JPG disimpan berlatar putih, dan halaman mengatakannya. Diuji pada build produksi, Chromium 156, foto asli 2848×4272 px. Unduhannya dicegat di halaman uji dan diperiksa isinya, tidak disimpan ke disk.
+
+| Kasus | Hasil |
+|---|---|
+| Latar transparan → tombol yang tampil | ✅ "Download PNG" dan "Download JPG"; keterangan: "JPG can't be transparent, so it is saved on white; pick a colour above for another one." |
+| Latar transparan → Download JPG | ✅ `image/jpeg`, 2848×4272 px, 0,60 MB, nama `…-no-bg.jpg`; kedua sudut atas putih murni (255, 255, 255), subjek utuh; pilihan latar tetap "Transparent" |
+| Latar transparan → Download PNG | ✅ tetap PNG transparan (RGBA) 2848×4272 px, 6,2 MB |
+| Latar merah → Download JPG | ✅ 2848×4272 px, 0,56 MB, sudut = merah yang dipilih (214, 0, 28) |
+| Kembali ke transparan | ✅ kedua tombol tetap ada, PNG kembali berupa tautan langsung |
+| Waktu membuat JPG 12 MP | 1,2 s saat halaman sedang diam; 6,5–7,1 s saat diukur tepat setelah proses lain di halaman uji |
+| JPG gagal dibuat | ✅ diuji otomatis: pesan "That file couldn't be made on this device", PNG transparan tetap bisa diunduh |
+
+**Belum diuji:** ponsel sungguhan, Safari dan Firefox.
 
 ## Uji setelah deploy preview Vercel
 

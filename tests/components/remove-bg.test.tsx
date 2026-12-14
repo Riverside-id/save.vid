@@ -176,9 +176,6 @@ describe("Remove background page", () => {
     choose(photo("pas foto.png", "image/png"));
     await screen.findByTestId("output-size");
 
-    // Transparent is the default: one real link, no JPG (JPG can't be transparent).
-    expect(screen.queryByRole("button", { name: /Download JPG/ })).toBeNull();
-
     fireEvent.click(screen.getByRole("button", { name: "Red" }));
     expect(screen.getByRole("button", { name: "Red" }).getAttribute("aria-pressed")).toBe("true");
     fireEvent.click(screen.getByRole("button", { name: /Download JPG/ }));
@@ -194,6 +191,41 @@ describe("Remove background page", () => {
 
     // Back to transparent: the plain link returns.
     fireEvent.click(screen.getByRole("button", { name: "Transparent" }));
+    expect(screen.getByRole("link", { name: /Download PNG/ })).toBeTruthy();
+  });
+
+  it("always offers JPG too: with the transparent background it is saved on white, and the page says so", async () => {
+    const full = png("full");
+    const made = new Blob(["jpg"], { type: "image/jpeg" });
+    engine.removeBackground.mockResolvedValue(cutout({ blob: full }));
+    engine.withBackground.mockResolvedValue(made);
+    render(<RemoveBg />);
+    choose(photo("liburan.jpg"));
+    await screen.findByTestId("output-size");
+
+    // Transparent is the default: the PNG is the real transparent file, a plain link …
+    expect(screen.getByRole("button", { name: "Transparent" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("link", { name: /Download PNG/ }).getAttribute("download")).toBe("liburan-no-bg.png");
+    // … and JPG is there as well, with the honest note that it can't be transparent.
+    expect(document.body.textContent).toContain("JPG can't be transparent, so it is saved on white");
+
+    fireEvent.click(screen.getByRole("button", { name: /Download JPG/ }));
+    await waitFor(() => expect(engine.saveBlob).toHaveBeenCalledTimes(1));
+    expect(engine.withBackground).toHaveBeenCalledWith(full, "#ffffff", "jpg");
+    expect(engine.saveBlob).toHaveBeenCalledWith(made, "liburan-no-bg.jpg");
+    // Saving a JPG doesn't change what is shown or chosen.
+    expect(screen.getByRole("button", { name: "Transparent" }).getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("says so when the JPG can't be made, and keeps the transparent PNG", async () => {
+    engine.removeBackground.mockResolvedValue(cutout());
+    engine.withBackground.mockRejectedValue(new Error("no memory"));
+    render(<RemoveBg />);
+    choose(photo());
+    await screen.findByTestId("output-size");
+    fireEvent.click(screen.getByRole("button", { name: /Download JPG/ }));
+    await waitFor(() => expect(document.body.textContent).toContain("That file couldn't be made on this device"));
+    expect(engine.saveBlob).not.toHaveBeenCalled();
     expect(screen.getByRole("link", { name: /Download PNG/ })).toBeTruthy();
   });
 
