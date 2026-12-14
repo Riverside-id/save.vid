@@ -154,6 +154,7 @@ Sebelumnya tombol "Download JPG" hanya muncul setelah warna latar dipilih. Sekar
 | Kembali ke transparan | ✅ kedua tombol tetap ada, PNG kembali berupa tautan langsung |
 | Waktu membuat JPG 12 MP | 1,2 s saat halaman sedang diam; 6,5–7,1 s saat diukur tepat setelah proses lain di halaman uji |
 | JPG gagal dibuat | ✅ diuji otomatis: pesan "That file couldn't be made on this device", PNG transparan tetap bisa diunduh |
+| **Situs online** (`save-vid-six.vercel.app/remove-bg`, setelah deploy `91283e2`) | ✅ kedua tombol tampil dengan keterangannya; latar transparan → Download JPG memberi `image/jpeg` 2848×4272 px (0,60 MB) berlatar putih murni dalam 0,5 s; tautan PNG transparan tetap ada; tanpa error di konsol. Pratinjau Vercel sebelumnya: build lolos, halaman menyajikan FAQ baru (`vercel curl`) |
 
 **Belum diuji:** ponsel sungguhan, Safari dan Firefox.
 
