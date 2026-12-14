@@ -3,7 +3,7 @@ import { ChevronDown, HardDriveDownload, Maximize, ShieldCheck } from "lucide-re
 import { Footer } from "@/components/layout/Footer";
 import { Navbar } from "@/components/layout/Navbar";
 import { RemoveBg } from "@/components/removebg/RemoveBg";
-import { MAX_OUTPUT_PIXELS, MODEL } from "@/lib/removebg/config";
+import { MODEL } from "@/lib/removebg/config";
 
 export const metadata: Metadata = {
   title: "Remove Background in HD — Social Saver",
@@ -16,13 +16,11 @@ export const metadata: Metadata = {
   },
 };
 
-const MAX_MP = Math.round(MAX_OUTPUT_PIXELS / 1_000_000);
-
 const FACTS = [
   {
     icon: Maximize,
     title: "Full resolution in, full resolution out",
-    body: `The cut-out is made from your photo's own pixels, so a 12 MP photo gives a 12 MP PNG — up to ${MAX_MP} MP. No small "preview" file, no watermark.`,
+    body: `The cut-out is made from your photo's own pixels, so a 12 MP photo gives a 12 MP PNG and a 48 MP photo a 48 MP PNG. No size limit of ours, no small "preview" file, no watermark.`,
   },
   {
     icon: ShieldCheck,
@@ -39,7 +37,7 @@ const FACTS = [
 const FAQ = [
   {
     q: "What does “HD” mean here?",
-    a: `The result has the same width and height as the photo you put in, up to ${MAX_MP} megapixels, and its pixels are your photo's own. The page shows the exact size before you download. A small photo stays small — nothing is blown up to look bigger than it is.`,
+    a: `The result has the same width and height as the photo you put in, and its pixels are your photo's own. We set no size limit. Only when your device can't make a picture that large is the result made smaller, and the page tells you so. The page shows the exact size before you download. A small photo stays small — nothing is blown up to look bigger than it is.`,
   },
   {
     q: "Which photos work best?",

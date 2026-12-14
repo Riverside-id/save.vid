@@ -12,8 +12,13 @@
 export const MAX_FILE_MB = 50;
 export const MAX_FILE_BYTES = MAX_FILE_MB * 1024 * 1024;
 
-/** Largest result, in pixels. A bigger photo is scaled down to fit, and the page says so. */
-export const MAX_OUTPUT_PIXELS = 25_000_000;
+/**
+ * There is no size limit of our own: the result is as big as the photo. Only when a device can't make a
+ * picture that large (browsers differ, phones above all) is the next smaller step tried, and the page says so.
+ * Each step halves the pixel count; 268,435,456 and 16,777,216 are the largest canvases of desktop browsers
+ * and of iPhones.
+ */
+export const OUTPUT_STEPS = [268_435_456, 134_217_728, 67_108_864, 33_554_432, 16_777_216, 8_388_608, 4_194_304, 2_097_152];
 
 /** Longest side of the on-page preview (the download is always the full-size file). */
 export const PREVIEW_MAX_SIDE = 1600;
@@ -52,12 +57,23 @@ export interface Size {
 }
 
 /** Scales a size down (never up) so it has at most `maxPixels` pixels, keeping the aspect ratio. */
-export function fitWithin(width: number, height: number, maxPixels: number = MAX_OUTPUT_PIXELS): Size & { scaled: boolean } {
+export function fitWithin(width: number, height: number, maxPixels: number): Size & { scaled: boolean } {
   const w = Math.max(1, Math.floor(width));
   const h = Math.max(1, Math.floor(height));
   if (w * h <= maxPixels) return { width: w, height: h, scaled: false };
   const k = Math.sqrt(maxPixels / (w * h));
   return { width: Math.max(1, Math.floor(w * k)), height: Math.max(1, Math.floor(h * k)), scaled: true };
+}
+
+/** The sizes to try for a photo, in order: its own size first, then every smaller step. */
+export function outputSizes(width: number, height: number): Array<Size & { scaled: boolean }> {
+  const sizes = [fitWithin(width, height, Infinity)];
+  for (const step of OUTPUT_STEPS) {
+    const size = fitWithin(width, height, step);
+    const last = sizes[sizes.length - 1]!;
+    if (size.width !== last.width || size.height !== last.height) sizes.push(size);
+  }
+  return sizes;
 }
 
 /** Scales a size down (never up) so its longest side is at most `maxSide`. */

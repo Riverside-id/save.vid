@@ -28,7 +28,7 @@ export const SUPPORT_MATRIX: SupportRow[] = [
     platform: "Photos",
     feature: "Remove background (HD)",
     status: "working",
-    detail: "Transparent PNG at the photo's own size with sharpened edges, made in your browser. Tested up to 4320×5760 px on 14 Dec 2026.",
+    detail: "Transparent PNG at the photo's own size with sharpened edges, made in your browser. No size limit of ours; tested up to 19000×12667 px (240 MP) in desktop Chrome on 14 Dec 2026.",
   },
   { platform: "Pinterest", feature: "Pins embedding other sites", status: "unavailable", detail: "Pins that only embed a YouTube/Vimeo video aren't supported." },
 ];

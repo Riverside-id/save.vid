@@ -19,7 +19,7 @@ Tema Black & Pink · Next.js (App Router) + TypeScript + Tailwind CSS · Python 
 | Pinterest | Pin gambar | ✅ file asli ukuran penuh (bukan crop/resize) |
 | Pinterest | Pin yang menyematkan YouTube/Vimeo | ❌ tidak didukung |
 | Semua | Video → audio (MP3 / M4A) | ✅ MP3 (LAME VBR) atau M4A audio asli tanpa encode ulang |
-| Foto sendiri | Hapus latar / Remove BG (`/remove-bg`) | ✅ PNG transparan seukuran foto asli dengan tepi yang dipertajam dari fotonya sendiri (diuji sampai 4320×5760 px, 14 Des 2026); file sampai 50 MB; foto tidak diunggah |
+| Foto sendiri | Hapus latar / Remove BG (`/remove-bg`) | ✅ PNG transparan seukuran foto asli dengan tepi yang dipertajam dari fotonya sendiri; tanpa batas ukuran hasil (diuji sampai 19000×12667 px / 240 MP di Chrome desktop, 14 Des 2026 — belum di ponsel); file sampai 50 MB; foto tidak diunggah |
 
 Detail & bukti: [`docs/TESTING.md`](docs/TESTING.md). Arsitektur & alasan teknis: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 

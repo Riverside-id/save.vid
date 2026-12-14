@@ -10,7 +10,7 @@ npm run check      # lint + typecheck + semua test + production build
 
 Yang dicakup antara lain: validasi URL (termasuk input berbahaya), token HMAC lintas bahasa (vektor di `shared/token-vector.json` dibuat Python, diverifikasi TypeScript), allowlist CDN, redirect ke host terlarang, batas ukuran, Range, rate limit, ZIP (dibuka ulang dan diperiksa isinya), parsing TikTok (memastikan `downloadAddr` ber-watermark tidak pernah dipakai), dan render UI tanpa tombol palsu.
 
-Remove BG: `tests/unit/removebg-config.test.ts` (ukuran keluaran, lencana HD yang jujur, nama file, pemeriksaan file termasuk batas 50 MB, klasifikasi error, perapian mask, model terkunci ke satu revisi), `tests/unit/removebg-refine.test.ts` (penajaman tepi: rata-rata jendela, garis luar yang lembut dan meleset pindah ke tepi asli foto, tiap putaran makin dekat, foto tanpa tepi → mask tidak diubah, tekstur acak tidak jadi lubang, tepi miring, butiran tidak meninggalkan piksel nyasar, salinan detail lebih besar dari salinan kerja) dan `tests/components/remove-bg.test.tsx` (alur halaman dengan mesin di-mock: pilih/tempel foto, progres, batal, error, latar warna, unduh PNG/JPG). Mesin aslinya (canvas, worker, model AI) butuh browser sungguhan, jadi diuji manual — lihat bagian di bawah.
+Remove BG: `tests/unit/removebg-config.test.ts` (ukuran keluaran: ukuran asli selalu dicoba lebih dulu tanpa batas dari kami, lalu langkah turun untuk perangkat yang tidak sanggup; lencana HD yang jujur, nama file, pemeriksaan file termasuk batas 50 MB, klasifikasi error, perapian mask, model terkunci ke satu revisi), `tests/unit/removebg-refine.test.ts` (penajaman tepi: rata-rata jendela, garis luar yang lembut dan meleset pindah ke tepi asli foto, tiap putaran makin dekat, foto tanpa tepi → mask tidak diubah, tekstur acak tidak jadi lubang, tepi miring, butiran tidak meninggalkan piksel nyasar, salinan detail lebih besar dari salinan kerja) dan `tests/components/remove-bg.test.tsx` (alur halaman dengan mesin di-mock: pilih/tempel foto, progres, batal, error, latar warna, unduh PNG/JPG). Mesin aslinya (canvas, worker, model AI) butuh browser sungguhan, jadi diuji manual — lihat bagian di bawah.
 
 ## Uji nyata (lokal, 23 Nov 2026)
 
@@ -45,7 +45,7 @@ Dijalankan di browser berbasis Chromium 156 pada Mac Intel 4 inti (WebGPU dengan
 | Foto 3200×4000 px (12,8 MP) | ✅ PNG transparan 3200×4000 px, 5,1 MB, lencana "4K"; sudut = alpha 0, tengah = alpha 255 |
 | Foto 1920×1080 px | ✅ PNG 1920×1080, lencana "Full HD" |
 | Foto kecil 360×450 dan 512×512 px (JPG dan PNG) | ✅ ukuran keluaran sama dengan masukan, tanpa lencana HD |
-| Foto 6000×7500 px (45 MP, di atas batas) | ✅ diperkecil ke 4472×5590 px (25,0 MP) dan halaman mengatakannya |
+| Foto 6000×7500 px (45 MP, di atas batas saat itu) | ✅ diperkecil ke 4472×5590 px (25,0 MP) dan halaman mengatakannya. *Aturan lama: batas 25 MP sudah dilepas, lihat "Uji tanpa batas ukuran hasil" di bawah* |
 | Kebersihan mask (foto 12,8 MP) | ✅ 43,1 % piksel transparan penuh, 53,0 % solid penuh, 3,9 % tepi lembut |
 | Latar warna (merah) → unduh JPG dan PNG | ✅ keduanya 3200×4000 px (JPG 0,68 MB, PNG 4,8 MB); piksel sudut = warna yang dipilih |
 | Waktu, WebGPU | Pertama kali (unduh model 94 MB): 33 s. Foto pertama setelah halaman dibuka: ± 14–15 s. Foto berikutnya: ± 4 s |
@@ -105,7 +105,7 @@ Piksel nyasar di tepi (piksel yang berbeda jauh dari keempat tetangganya): 0 di 
 | Kasus lain | Hasil |
 |---|---|
 | Waktu | Waktu total per foto tidak bertambah secara terukur (± 3,5–3,9 s untuk 7–25 MP, sebelum maupun sesudah). Hitungan penajamannya sendiri, diukur terpisah: aturan ± 0,5–1,1 s, menggambar tepi ± 0,1 s |
-| Foto 8200×5466 px (45 MP) | ✅ diperkecil ke 6124×4082 px (25,0 MP), tepi tajam, halaman mengatakan "Scaled down to fit." |
+| Foto 8200×5466 px (45 MP) | ✅ diperkecil ke 6124×4082 px (25,0 MP), tepi tajam, halaman mengatakan "Scaled down to fit." *Aturan lama: sekarang keluar utuh, lihat bagian berikut* |
 | Penajaman dibuat gagal (sengaja) | ✅ hasil tetap keluar dengan mask biasa, tanpa pesan error (`data-edges="plain"`) |
 | Batal saat proses, lalu coba lagi | ✅ |
 | WebAssembly (`?engine=cpu`) | ✅ tepi tajam; foto pertama setelah halaman dibuka 19,9 s |
@@ -116,6 +116,29 @@ Piksel nyasar di tepi (piksel yang berbeda jauh dari keempat tetangganya): 0 di 
 | Pengaturan yang dicoba dan tidak dipakai | 1–2 putaran (kurang tajam), jendela lebih lebar (bagian dalam subjek mulai terkikis), menggambar tepi di ukuran penuh (berbintik di foto berbutir), pemotongan yang condong ke subjek (kabut bertambah) |
 
 **Belum diuji:** ponsel sungguhan (Android/iPhone), Safari dan Firefox, perangkat bermemori kecil. Foto asli yang dipakai hanya empat (orang dan hewan) dan sudah dikompres ulang oleh layanan penyedianya; foto produk di latar putih, kaca, dan benda tembus pandang belum dicoba.
+
+## Uji tanpa batas ukuran hasil (lokal, 14 Des 2026)
+
+Batas hasil 25 MP dilepas atas permintaan pemilik. Mesin sekarang selalu mencoba ukuran asli foto, dan hanya turun ke ukuran lebih kecil bila perangkat gagal membuatnya. Diuji pada build produksi (`next build` + `next start`), Chromium 156, Mac Intel 4 inti, WebGPU. Foto ujinya adalah satu foto asli 5000×3333 px yang diperbesar di browser lalu disimpan sebagai JPG, jadi yang diuji adalah **jumlah piksel**, bukan detail kamera 100 MP sungguhan (file ujinya pun kecil: 3–10 MB).
+
+| Foto masuk | Hasil | PNG | Waktu total |
+|---|---|---|---|
+| 8200×5466 px (44,8 MP) | ✅ 8200×5466 px, "Same size as your photo.", tepi tajam | 15,0 MB | 31,7 s (termasuk memuat model, foto pertama) |
+| 12000×8000 px (96 MP) | ✅ 12000×8000 px, tepi tajam | 27,4 MB | 18,4 s |
+| 15000×10000 px (150 MP) | ✅ 15000×10000 px, tepi tajam | 37,8 MB | 21,3 s |
+| 19000×12667 px (240,7 MP) | ✅ 19000×12667 px, tepi tajam | 54,6 MB | 26,6 s |
+| 512×768 px dan 2848×4272 px (sesudahnya) | ✅ ukuran sama dengan foto, tepi tajam | — | 3,9 s dan 3,7 s (hitungan model) |
+
+Waktu total diukur dari foto dipilih sampai hasil tampil; untuk foto raksasa sebagian besar waktunya dipakai menulis PNG. Tanpa error di konsol.
+
+| Kasus lain | Hasil |
+|---|---|
+| Ekspor latar merah → JPG pada 150 MP | ✅ JPG 15000×10000 px (5,6 MB) dalam 10,8 s. Unduhannya dicegat di halaman uji, tidak disimpan ke disk |
+| Perangkat yang menolak kanvas di atas 16,7 MP (disimulasikan dengan membuat `getContext` gagal), foto 8200×5466 | ✅ dua ukuran ditolak (8200×5466, 7094×4729), hasil keluar 5016×3344 px (16,8 MP) dengan tepi tajam; halaman menulis "Scaled down to fit." dan "This device could not make a picture that large, so the result is smaller." |
+| Perangkat yang gagal menulis PNG di atas 20 MP (disimulasikan dengan membuat `toBlob` gagal), foto yang sama | ✅ hasil yang sama, 5016×3344 px, tanpa pesan error |
+| Urutan ukuran yang dicoba (`outputSizes`) | ✅ diuji otomatis: ukuran asli selalu pertama (sampai 300 MP), lalu makin kecil, tidak pernah ukuran yang sama dua kali |
+
+**Belum diuji, dan ini risiko nyata dari melepas batas:** ponsel sungguhan dan perangkat bermemori kecil. Jalur cadangan hanya bekerja bila browser *melaporkan* kegagalan. Bila ponsel kehabisan memori di tengah proses, browser bisa menutup atau memuat ulang tab begitu saja — itu tidak bisa ditangkap dari dalam halaman, dan dua simulasi di atas tidak menirunya. Foto di atas ± 268 MP (batas kanvas Chromium) tidak bisa dibuat di browser untuk diuji; menurut hitungan `outputSizes` foto seperti itu turun ke ± 268 MP. Foto kamera 50–200 MP sungguhan (file 20–50 MB) juga belum dicoba.
 
 ## Uji setelah deploy preview Vercel
 

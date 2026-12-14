@@ -14,10 +14,9 @@ import {
   classifyError,
   cleanMask,
   fitSide,
-  fitWithin,
   keptShare,
-  MAX_OUTPUT_PIXELS,
   MODEL,
+  outputSizes,
   PREVIEW_MAX_SIDE,
   RemoveBgError,
   type EngineKind,
@@ -42,7 +41,7 @@ export interface Cutout {
   height: number;
   sourceWidth: number;
   sourceHeight: number;
-  /** True when the photo was scaled down to fit this device's limits. */
+  /** True when this device couldn't make a picture as big as the photo, so the result is smaller. */
   scaled: boolean;
   /** True when the edge was redrawn from the photo itself (refine.ts); false = the plain stretched mask. */
   sharpened: boolean;
@@ -61,9 +60,6 @@ export interface RemoveOptions {
 }
 
 type Surface = { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D };
-
-/** Canvas sizes to try, largest first: browsers (phones above all) differ in how big a canvas they allow. */
-const PIXEL_LIMITS = [MAX_OUTPUT_PIXELS, 16_777_216, 8_294_400, 4_194_304, 2_073_600];
 
 /**
  * Opens a canvas and proves it really works at that size — an oversized canvas fails silently and draws nothing.
@@ -246,6 +242,34 @@ function requestMask(pixels: ArrayBuffer, size: number, options: RemoveOptions):
   });
 }
 
+/**
+ * Fills `out` with the photo, kept only where the mask says so. Returns true when the edge was redrawn
+ * from the photo (refine.ts), false when the plain stretched mask had to do.
+ */
+async function cutOut(out: Surface, bitmap: ImageBitmap, mask: Surface, signal?: AbortSignal): Promise<boolean> {
+  const { width, height } = out.canvas;
+  out.ctx.drawImage(bitmap, 0, 0, width, height);
+  if (REFINE.enabled) {
+    try {
+      await sharpenEdges(out, bitmap, mask, signal);
+      return true;
+    } catch (error) {
+      if ((error as Error | null)?.name === "AbortError") throw error;
+      // No room for the extra step on this device: start again from the photo and use the plain mask below.
+      out.ctx.globalCompositeOperation = "source-over";
+      out.ctx.clearRect(0, 0, width, height);
+      out.ctx.drawImage(bitmap, 0, 0, width, height);
+    }
+  }
+  // The canvas stretches the small mask smoothly to full size: correct, but soft on a big photo.
+  out.ctx.globalCompositeOperation = "destination-in";
+  out.ctx.imageSmoothingEnabled = true;
+  out.ctx.imageSmoothingQuality = "high";
+  out.ctx.drawImage(mask.canvas, 0, 0, width, height);
+  out.ctx.globalCompositeOperation = "source-over";
+  return false;
+}
+
 // ── public API ──────────────────────────────────────────────────────────────
 
 export function isSupported(): boolean {
@@ -291,48 +315,31 @@ export async function removeBackground(file: File, options: RemoveOptions = {}):
     onProgress?.({ phase: "finishing" });
     cleanMask(result.mask);
 
-    // 3. The largest canvas this browser really gives us, up to the photo's own size.
-    let target: ReturnType<typeof fitWithin> | null = null;
-    for (const limit of PIXEL_LIMITS) {
-      const size = fitWithin(sourceWidth, sourceHeight, limit);
-      if (target && size.width === target.width && size.height === target.height) continue; // that size just failed
-      target = size;
-      out = openCanvas(size.width, size.height);
-      if (out) break;
-    }
-    if (!out || !target) throw new RemoveBgError("OUT_OF_MEMORY");
-
-    // 4. Original pixels, kept only where the mask says so.
+    // 3. The mask as a picture, ready to be laid over the photo.
     maskSurface = openCanvas(result.width, result.height);
     if (!maskSurface) throw new RemoveBgError("OUT_OF_MEMORY");
     const maskImage = maskSurface.ctx.createImageData(result.width, result.height);
     for (let i = 0, j = 3; i < result.mask.length; i++, j += 4) maskImage.data[j] = result.mask[i]!;
     maskSurface.ctx.putImageData(maskImage, 0, 0);
 
-    out.ctx.drawImage(bitmap, 0, 0, target.width, target.height);
-    let sharpened = false;
-    if (REFINE.enabled) {
+    // 4. The cut-out at the photo's own size. A device that can't make a picture that large (the canvas
+    //    stays empty, or the PNG can't be written) gets the next smaller size instead of an error.
+    let made: { blob: Blob; target: Size & { scaled: boolean }; sharpened: boolean } | null = null;
+    for (const target of outputSizes(sourceWidth, sourceHeight)) {
+      if (signal?.aborted) throw aborted();
+      release(out);
+      out = openCanvas(target.width, target.height);
+      if (!out) continue;
       try {
-        await sharpenEdges(out, bitmap, maskSurface, signal);
-        sharpened = true;
+        const sharpened = await cutOut(out, bitmap, maskSurface, signal);
+        made = { blob: await toBlob(out.canvas, "image/png"), target, sharpened };
+        break;
       } catch (error) {
         if ((error as Error | null)?.name === "AbortError") throw error;
-        // No room for the extra step on this device: start again from the photo and use the plain mask below.
-        out.ctx.globalCompositeOperation = "source-over";
-        out.ctx.clearRect(0, 0, target.width, target.height);
-        out.ctx.drawImage(bitmap, 0, 0, target.width, target.height);
       }
     }
-    if (!sharpened) {
-      // The canvas stretches the small mask smoothly to full size: correct, but soft on a big photo.
-      out.ctx.globalCompositeOperation = "destination-in";
-      out.ctx.imageSmoothingEnabled = true;
-      out.ctx.imageSmoothingQuality = "high";
-      out.ctx.drawImage(maskSurface.canvas, 0, 0, target.width, target.height);
-      out.ctx.globalCompositeOperation = "source-over";
-    }
-
-    const blob = await toBlob(out.canvas, "image/png");
+    if (!made || !out) throw new RemoveBgError("OUT_OF_MEMORY");
+    const { blob, target, sharpened } = made;
 
     // 5. A lighter copy for the page.
     let preview = blob;

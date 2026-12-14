@@ -284,8 +284,8 @@ export function RemoveBg() {
           </div>
           {state.cutout.scaled ? (
             <p className="mt-2 text-xs leading-relaxed text-amber-200/90">
-              Your photo is {state.cutout.sourceWidth} × {state.cutout.sourceHeight} px. That is more than can be processed in one piece here, so
-              the result is a little smaller.
+              Your photo is {state.cutout.sourceWidth} × {state.cutout.sourceHeight} px. This device could not make a picture that large, so the
+              result is smaller.
             </p>
           ) : null}
           {state.cutout.kept < 0.005 ? (

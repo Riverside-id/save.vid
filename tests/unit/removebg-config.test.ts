@@ -14,7 +14,8 @@ import {
   MASK_CEILING,
   MASK_FLOOR,
   MAX_FILE_BYTES,
-  MAX_OUTPUT_PIXELS,
+  OUTPUT_STEPS,
+  outputSizes,
   megapixels,
   MODEL,
   RemoveBgError,
@@ -22,24 +23,54 @@ import {
 } from "@/lib/removebg/config";
 
 describe("remove background: output size", () => {
-  it("keeps a photo at its own size when it fits", () => {
-    expect(fitWithin(4032, 3024)).toEqual({ width: 4032, height: 3024, scaled: false }); // 12 MP phone photo
-    expect(fitWithin(360, 450)).toEqual({ width: 360, height: 450, scaled: false });
-    expect(fitWithin(5000, 5000)).toEqual({ width: 5000, height: 5000, scaled: false }); // exactly the limit
+  it("has no size limit of its own: the photo's own size is always tried first", () => {
+    expect(outputSizes(360, 450)[0]).toEqual({ width: 360, height: 450, scaled: false });
+    expect(outputSizes(4032, 3024)[0]).toEqual({ width: 4032, height: 3024, scaled: false }); // 12 MP phone photo
+    expect(outputSizes(8000, 6000)[0]).toEqual({ width: 8000, height: 6000, scaled: false }); // 48 MP, was cut to 25 MP before
+    expect(outputSizes(12000, 9000)[0]).toEqual({ width: 12000, height: 9000, scaled: false }); // 108 MP
+    expect(outputSizes(20000, 15000)[0]).toEqual({ width: 20000, height: 15000, scaled: false }); // 300 MP
   });
 
-  it("scales a bigger photo down to the limit, keeping its shape", () => {
-    const out = fitWithin(8000, 6000);
+  it("then offers smaller sizes for a device that can't make the big one, each smaller than the last", () => {
+    const sizes = outputSizes(12000, 9000);
+    expect(sizes.length).toBe(1 + OUTPUT_STEPS.filter((step) => step < 12000 * 9000).length);
+    for (let i = 1; i < sizes.length; i++) {
+      const size = sizes[i]!;
+      const before = sizes[i - 1]!;
+      expect(size.scaled).toBe(true);
+      expect(size.width * size.height).toBeLessThan(before.width * before.height);
+      expect(size.width / size.height).toBeCloseTo(12000 / 9000, 2);
+    }
+    const last = sizes[sizes.length - 1]!;
+    expect(last.width * last.height).toBeLessThanOrEqual(OUTPUT_STEPS[OUTPUT_STEPS.length - 1]!);
+  });
+
+  it("offers a small photo nothing but its own size, and never the same size twice", () => {
+    expect(outputSizes(512, 512)).toEqual([{ width: 512, height: 512, scaled: false }]);
+    const sizes = outputSizes(4096, 4096); // exactly one of the steps
+    expect(new Set(sizes.map((size) => `${size.width}x${size.height}`)).size).toBe(sizes.length);
+    expect(sizes[0]).toEqual({ width: 4096, height: 4096, scaled: false });
+    expect(sizes[1]!.scaled).toBe(true);
+  });
+
+  it("goes down in steps from big to small", () => {
+    for (let i = 1; i < OUTPUT_STEPS.length; i++) expect(OUTPUT_STEPS[i]!).toBeLessThan(OUTPUT_STEPS[i - 1]!);
+  });
+
+  it("scales a size down to a pixel count, keeping its shape", () => {
+    expect(fitWithin(5000, 5000, 25_000_000)).toEqual({ width: 5000, height: 5000, scaled: false }); // exactly the count
+    const out = fitWithin(8000, 6000, 25_000_000);
     expect(out.scaled).toBe(true);
-    expect(out.width * out.height).toBeLessThanOrEqual(MAX_OUTPUT_PIXELS);
-    expect(out.width * out.height).toBeGreaterThan(MAX_OUTPUT_PIXELS * 0.99);
+    expect(out.width * out.height).toBeLessThanOrEqual(25_000_000);
+    expect(out.width * out.height).toBeGreaterThan(25_000_000 * 0.99);
     expect(out.width / out.height).toBeCloseTo(8000 / 6000, 2);
   });
 
   it("never scales up and never returns an empty size", () => {
     expect(fitWithin(10, 10, 1_000_000)).toEqual({ width: 10, height: 10, scaled: false });
     expect(fitWithin(100_000, 1, 1000)).toMatchObject({ height: 1, scaled: true });
-    expect(fitWithin(0, 0)).toEqual({ width: 1, height: 1, scaled: false });
+    expect(fitWithin(0, 0, 1000)).toEqual({ width: 1, height: 1, scaled: false });
+    expect(outputSizes(0, 0)).toEqual([{ width: 1, height: 1, scaled: false }]);
   });
 
   it("fits the preview by its longest side", () => {
