@@ -56,6 +56,7 @@ Dijalankan di browser berbasis Chromium 156 pada Mac Intel 4 inti (WebGPU dengan
 | Buka dari beranda (navigasi tanpa muat ulang) | ✅ |
 | Build produksi (`next build` + `next start`) | ✅ foto 3200×4000 → PNG 3200×4000 lewat WebGPU; unduhan pertama di origin baru 27 s, foto berikutnya 4,5 s |
 | Asal berkas saat berjalan (Cache API) | ✅ model dari `huggingface.co` pada revisi yang dikunci (93,9 MB); runtime dari `cdn.jsdelivr.net` (5,3 MB) |
+| **Situs online** (`save-vid-six.vercel.app/remove-bg`, setelah deploy `3df86fc`) | ✅ foto 3200×4000 px → PNG transparan 3200×4000 px (4,9 MB) lewat WebGPU; 32 s termasuk unduhan model pertama; sudut alpha 0, tengah alpha 255; tanpa error di konsol |
 | Pratinjau Vercel | ✅ build lolos, halaman `/remove-bg` dan tautan di beranda tersaji (dicek lewat `vercel curl`; pratinjau terkunci login, jadi mesin AI-nya tidak dijalankan di sana) |
 
 Perbandingan model pada foto yang sama (512×512 kecuali potret):
