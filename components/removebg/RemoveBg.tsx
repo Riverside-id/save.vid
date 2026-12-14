@@ -11,6 +11,7 @@ import {
   cutoutName,
   ERROR_TEXT,
   formatMb,
+  MAX_FILE_MB,
   megapixels,
   MODEL,
   sizeBadge,
@@ -210,7 +211,7 @@ export function RemoveBg() {
               <ImagePlus className="size-7" aria-hidden />
             </span>
             <p className="mt-4 text-lg font-bold">Drop a photo here</p>
-            <p className="mt-1 text-sm text-muted">or paste one, or choose a file — JPG, PNG or WebP.</p>
+            <p className="mt-1 text-sm text-muted">or paste one, or choose a file — JPG, PNG or WebP, up to {MAX_FILE_MB} MB.</p>
             <Button size="lg" onClick={pick} className="mt-6 h-14 rounded-2xl px-7">
               <ImagePlus className="size-5" aria-hidden />
               Choose a photo
@@ -272,7 +273,7 @@ export function RemoveBg() {
 
           <div className="mt-4 flex flex-wrap items-center gap-2">
             {sizeBadge(state.cutout.width, state.cutout.height) ? <Badge tone="pink">{sizeBadge(state.cutout.width, state.cutout.height)}</Badge> : null}
-            <p className="text-sm font-semibold" data-testid="output-size" data-engine={state.cutout.engine}>
+            <p className="text-sm font-semibold" data-testid="output-size" data-engine={state.cutout.engine} data-edges={state.cutout.sharpened ? "sharp" : "plain"}>
               {state.cutout.width} × {state.cutout.height} px
               <span className="font-normal text-muted"> · {megapixels(state.cutout.width, state.cutout.height)}</span>
             </p>

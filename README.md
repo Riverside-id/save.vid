@@ -19,7 +19,7 @@ Tema Black & Pink · Next.js (App Router) + TypeScript + Tailwind CSS · Python 
 | Pinterest | Pin gambar | ✅ file asli ukuran penuh (bukan crop/resize) |
 | Pinterest | Pin yang menyematkan YouTube/Vimeo | ❌ tidak didukung |
 | Semua | Video → audio (MP3 / M4A) | ✅ MP3 (LAME VBR) atau M4A audio asli tanpa encode ulang |
-| Foto sendiri | Hapus latar / Remove BG (`/remove-bg`) | ✅ PNG transparan seukuran foto asli (diuji sampai 3200×4000 px, 14 Des 2026); foto tidak diunggah |
+| Foto sendiri | Hapus latar / Remove BG (`/remove-bg`) | ✅ PNG transparan seukuran foto asli dengan tepi yang dipertajam dari fotonya sendiri (diuji sampai 4320×5760 px, 14 Des 2026); file sampai 50 MB; foto tidak diunggah |
 
 Detail & bukti: [`docs/TESTING.md`](docs/TESTING.md). Arsitektur & alasan teknis: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
@@ -93,7 +93,7 @@ api/                 Vercel Python Function (resolver Instagram) + _lib (validas
 app/                 Halaman & route handler Next.js (media, zip, tiktok, audio) + halaman remove-bg
 components/          UI reusable (ui/, layout/, home/, downloader/, removebg/)
 lib/                 Types, validasi URL klien, API client, server utils (token, allowlist, upstream, tiktok)
-lib/removebg/        Hapus latar di browser: pengaturan & helper (config), mesin (engine), worker model AI
+lib/removebg/        Hapus latar di browser: pengaturan & helper (config), mesin (engine), penajam tepi (refine), worker model AI
 tests/               Vitest (unit, integration, components, fixtures)
 tests_py/            pytest
 shared/              Vektor uji token lintas bahasa

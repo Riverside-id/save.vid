@@ -27,6 +27,7 @@ function cutout(over: Partial<Cutout> = {}): Cutout {
     sourceWidth: 4032,
     sourceHeight: 3024,
     scaled: false,
+    sharpened: true,
     engine: "gpu",
     ms: 2400,
     kept: 0.4,
@@ -58,6 +59,18 @@ describe("Remove background page", () => {
     expect(screen.getByText(/about 100 MB/)).toBeTruthy();
   });
 
+  it("says which files it takes, and how big", () => {
+    render(<RemoveBg />);
+    expect(document.body.textContent).toContain("JPG, PNG or WebP, up to 50 MB");
+  });
+
+  it("marks a result that had to fall back to the plain outline", async () => {
+    engine.removeBackground.mockResolvedValue(cutout({ sharpened: false }));
+    render(<RemoveBg />);
+    choose(photo());
+    expect((await screen.findByTestId("output-size")).getAttribute("data-edges")).toBe("plain");
+  });
+
   it("refuses a file that isn't a photo without starting the engine", () => {
     render(<RemoveBg />);
     choose(new File(["hello"], "notes.txt", { type: "text/plain" }));
@@ -71,6 +84,7 @@ describe("Remove background page", () => {
     choose(photo());
 
     const size = await screen.findByTestId("output-size");
+    expect(size.getAttribute("data-edges")).toBe("sharp");
     expect(size.textContent).toContain("4032 × 3024 px");
     expect(size.textContent).toContain("12.2 MP");
     expect(screen.getByText("4K")).toBeTruthy();

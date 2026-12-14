@@ -10,7 +10,7 @@ npm run check      # lint + typecheck + semua test + production build
 
 Yang dicakup antara lain: validasi URL (termasuk input berbahaya), token HMAC lintas bahasa (vektor di `shared/token-vector.json` dibuat Python, diverifikasi TypeScript), allowlist CDN, redirect ke host terlarang, batas ukuran, Range, rate limit, ZIP (dibuka ulang dan diperiksa isinya), parsing TikTok (memastikan `downloadAddr` ber-watermark tidak pernah dipakai), dan render UI tanpa tombol palsu.
 
-Remove BG: `tests/unit/removebg-config.test.ts` (ukuran keluaran, lencana HD yang jujur, nama file, pemeriksaan file, klasifikasi error, perapian mask, model terkunci ke satu revisi) dan `tests/components/remove-bg.test.tsx` (alur halaman dengan mesin di-mock: pilih/tempel foto, progres, batal, error, latar warna, unduh PNG/JPG). Mesin aslinya (canvas, worker, model AI) butuh browser sungguhan, jadi diuji manual — lihat bagian di bawah.
+Remove BG: `tests/unit/removebg-config.test.ts` (ukuran keluaran, lencana HD yang jujur, nama file, pemeriksaan file termasuk batas 50 MB, klasifikasi error, perapian mask, model terkunci ke satu revisi), `tests/unit/removebg-refine.test.ts` (penajaman tepi: rata-rata jendela, garis luar yang lembut dan meleset pindah ke tepi asli foto, tiap putaran makin dekat, foto tanpa tepi → mask tidak diubah, tekstur acak tidak jadi lubang, tepi miring, butiran tidak meninggalkan piksel nyasar, salinan detail lebih besar dari salinan kerja) dan `tests/components/remove-bg.test.tsx` (alur halaman dengan mesin di-mock: pilih/tempel foto, progres, batal, error, latar warna, unduh PNG/JPG). Mesin aslinya (canvas, worker, model AI) butuh browser sungguhan, jadi diuji manual — lihat bagian di bawah.
 
 ## Uji nyata (lokal, 23 Nov 2026)
 
@@ -71,6 +71,49 @@ Perbandingan model pada foto yang sama (512×512 kecuali potret):
 | Bola sepak | tidak diuji | ⚠️ tepi rapi, tetapi dua panel putih ikut terhapus |
 
 **Belum diuji:** ponsel sungguhan (Android/iPhone), Safari dan Firefox, perangkat dengan memori kecil, koneksi lambat, foto HEIC, dan foto dengan tanda rotasi kamera. Foto uji beresolusi besar di sini adalah hasil pembesaran foto kecil (tidak ada foto kamera 12 MP asli di mesin uji), jadi ketajaman tepi pada foto HD asli hanya diukur (lebar tepi lembut ± 14–20 px pada lebar 3200 px), belum dinilai secara visual.
+
+## Uji nyata penajaman tepi Remove BG (lokal, 14 Des 2026)
+
+Mesin dan browser sama seperti di atas, mesin WebGPU kecuali disebut lain. "Sebelum" = mask 512 px direntangkan apa adanya; "sesudah" = tepi digambar ulang (`refine.ts`), pengaturan akhir: 3 putaran, salinan kerja 1024 px, salinan detail 2560 px.
+
+**Foto buatan dengan tepi yang diketahui pasti** (bentuk orang digambar vektor di atas latar mirip foto, jadi tepi benarnya ada untuk dibandingkan):
+
+| Foto | Ukuran | Sebelum → sesudah |
+|---|---|---|
+| Latar terang, butiran ringan | 3000×4000 (12 MP) | galat di pita tepi 6,4 % → 2,6 %; lebar pita kabur 11,0× → 3,7× lebar tepi asli; piksel di sisi yang salah 0,43 % → 0,21 %; kabut di luar subjek 0,028 % → 0,003 % |
+| Latar gelap (rambut gelap di latar gelap) | 3000×4000 | galat 8,1 % → 4,3 %; pita kabur 11,5× → 4,7×; sisi salah 0,62 % → 0,37 % |
+| Butiran kuat | 3000×4000 | galat 6,8 % → 3,0 %; pita kabur 11,5× → 3,9×; sisi salah 0,50 % → 0,27 % |
+| Tanpa butiran | 4320×5760 (24,9 MP) | galat 8,7 % → 3,0 %; pita kabur 14,4× → 4,2×; sisi salah 0,38 % → 0,13 % |
+
+Bagian dalam subjek tidak ikut terkikis: kehilangan di dalam subjek 0,157 % → 0,165 % (terang), 0,249 % → 0,251 % (gelap), 0,258 % → 0,257 % (butiran kuat).
+
+**Foto asli beresolusi tinggi** (foto contoh publik, dimuat langsung di halaman uji, tidak disimpan). Tidak ada tepi benar untuk dibandingkan, jadi yang diukur adalah bagian piksel setengah tembus pandang, lalu potongan tepinya dilihat berdampingan:
+
+| Foto | Ukuran | Piksel setengah tembus, sebelum → sesudah | Yang terlihat |
+|---|---|---|---|
+| Potret, rambut ikal | 2848×4272 (12,2 MP) | 5,23 % → 1,77 % | ✅ kabut di sekitar rambut hilang; lingkaran ikal yang tadinya setengah tembus kini terpotong rapi |
+| Orang dari belakang, syal rajut | 5000×3333 (16,7 MP) | 0,64 % → 0,33 % | ✅ helai rambut dan serat syal tajam |
+| Anjing hitam | 3500×2095 (7,3 MP) | 1,15 % → 1,06 % | ✅ bulu dan kumis lebih jelas |
+| Anjing berselimut (rumbai kain buram) | 4951×3301 (16,3 MP) | 0,80 % → 0,78 % | ✅ hampir sama, sedikit lebih rapi |
+| Potret yang sama, diperkecil | 512×768 · 720×1080 · 1024×1536 · 1400×2100 | 5,5 → 1,8 · 5,6 → 1,9 · 5,4 → 1,8 · 5,2 → 1,8 % | ✅ manfaatnya sama di ukuran kecil dan sedang |
+| Foto kecil (gitar, bunga matahari, burung hantu, elang, zebra) | 512×512 | 0,60 → 0,42 · 0,61 → 0,43 · 0,36 → 0,30 · 0,57 → 0,61 · 1,00 → 0,97 % | ✅ nyaris sama, sedikit lebih tegas |
+| Bola sepak | 512×512 | 1,09 → 1,08 % | ⚠️ garis gelap di tepi satu panel memudar (± 70 piksel); dua panel yang terhapus model tetap terhapus |
+| Potret kecil | 360×450 | 2,17 → 1,17 % | ⚠️ tepi lebih rapi, tetapi helai rambut lepas yang tipis di samping wajah ikut terpotong |
+
+Piksel nyasar di tepi (piksel yang berbeda jauh dari keempat tetangganya): 0 di semua foto di atas.
+
+| Kasus lain | Hasil |
+|---|---|
+| Waktu | Waktu total per foto tidak bertambah secara terukur (± 3,5–3,9 s untuk 7–25 MP, sebelum maupun sesudah). Hitungan penajamannya sendiri, diukur terpisah: aturan ± 0,5–1,1 s, menggambar tepi ± 0,1 s |
+| Foto 8200×5466 px (45 MP) | ✅ diperkecil ke 6124×4082 px (25,0 MP), tepi tajam, halaman mengatakan "Scaled down to fit." |
+| Penajaman dibuat gagal (sengaja) | ✅ hasil tetap keluar dengan mask biasa, tanpa pesan error (`data-edges="plain"`) |
+| Batal saat proses, lalu coba lagi | ✅ |
+| WebAssembly (`?engine=cpu`) | ✅ tepi tajam; foto pertama setelah halaman dibuka 19,9 s |
+| Build produksi (`next build` + `next start`) | ✅ foto 2848×4272 → PNG 2848×4272 dengan tepi tajam (1,77 % piksel setengah tembus, sama seperti di server dev); foto berikutnya 4,0 s (12,2 MP) dan 4,4 s (16,7 MP); teks server dan browser cocok, tanpa error di konsol. Catatan: foto pertama sempat 103 s selama tab uji lain yang juga memuat model masih terbuka di mesin yang sama; setelah tab itu ditutup, normal |
+| Batas file 50 MB | ✅ halaman menulis "up to 50 MB"; batasnya sendiri diuji otomatis (file 50 MB diterima, lebih dari itu ditolak dengan pesan), bukan dengan file 50 MB sungguhan |
+| Pengaturan yang dicoba dan tidak dipakai | 1–2 putaran (kurang tajam), jendela lebih lebar (bagian dalam subjek mulai terkikis), menggambar tepi di ukuran penuh (berbintik di foto berbutir), pemotongan yang condong ke subjek (kabut bertambah) |
+
+**Belum diuji:** ponsel sungguhan (Android/iPhone), Safari dan Firefox, perangkat bermemori kecil. Foto asli yang dipakai hanya empat (orang dan hewan) dan sudah dikompres ulang oleh layanan penyedianya; foto produk di latar putih, kaca, dan benda tembus pandang belum dicoba.
 
 ## Uji setelah deploy preview Vercel
 

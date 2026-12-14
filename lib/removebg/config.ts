@@ -8,8 +8,9 @@
  * is as sharp as the photo that went in.
  */
 
-/** Largest file we try to open. */
-export const MAX_FILE_BYTES = 40 * 1024 * 1024;
+/** Largest file we try to open, in megabytes. */
+export const MAX_FILE_MB = 50;
+export const MAX_FILE_BYTES = MAX_FILE_MB * 1024 * 1024;
 
 /** Largest result, in pixels. A bigger photo is scaled down to fit, and the page says so. */
 export const MAX_OUTPUT_PIXELS = 25_000_000;
@@ -110,7 +111,7 @@ export const ERROR_TEXT: Record<RemoveBgErrorCode, { title: string; message: str
   NOT_IMAGE: { title: "That isn't a photo", message: "Choose an image file such as JPG, PNG or WebP." },
   TOO_LARGE: {
     title: "That file is too big",
-    message: `Choose a photo of at most ${Math.round(MAX_FILE_BYTES / (1024 * 1024))} MB.`,
+    message: `Choose a photo of at most ${MAX_FILE_MB} MB.`,
   },
   DECODE_FAILED: {
     title: "This photo couldn't be opened",

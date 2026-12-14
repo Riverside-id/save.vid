@@ -43,7 +43,7 @@ const FAQ = [
   },
   {
     q: "Which photos work best?",
-    a: "Photos with one clear subject: a person, a pet, a product. The model draws the outline from a small copy of the photo, so on a very large photo the edge is a little soft when you zoom all the way in, and fine details such as loose hair, glass or smoke can be lost. Check the edges before you use the result.",
+    a: "Photos with one clear subject: a person, a pet, a product. The model finds the subject on a small copy of the photo; the edge is then redrawn from the photo itself, so it stays sharp on a big photo too. Very fine details — single loose hairs, glass, smoke — can still be lost, and where the subject and the background have almost the same colour the edge stays softer. Check the edges before you use the result.",
   },
   {
     q: "Is my photo uploaded?",

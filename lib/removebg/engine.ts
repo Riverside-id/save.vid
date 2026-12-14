@@ -2,7 +2,8 @@
  * Remove background — the part that runs on the page.
  *
  *   photo ──▶ small square copy ──▶ worker (AI model) ──▶ mask
- *   photo + mask ──▶ canvas at the photo's own size ──▶ transparent PNG
+ *   photo + mask ──▶ edge redrawn from the photo itself (refine.ts)
+ *                ──▶ canvas at the photo's own size ──▶ transparent PNG
  *
  * The model never has to handle the full photo, and the result keeps the
  * photo's own pixels and resolution ("HD" here means: as sharp as what went in).
@@ -20,8 +21,10 @@ import {
   PREVIEW_MAX_SIDE,
   RemoveBgError,
   type EngineKind,
+  type Size,
 } from "./config";
 import type { WorkerRequest, WorkerResponse } from "./protocol";
+import { applyRefinement, planRefinement, REFINE } from "./refine";
 
 export type Progress =
   | { phase: "opening" }
@@ -41,6 +44,8 @@ export interface Cutout {
   sourceHeight: number;
   /** True when the photo was scaled down to fit this device's limits. */
   scaled: boolean;
+  /** True when the edge was redrawn from the photo itself (refine.ts); false = the plain stretched mask. */
+  sharpened: boolean;
   engine: EngineKind;
   /** Time the model took, including its download the first time. */
   ms: number;
@@ -60,13 +65,16 @@ type Surface = { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D };
 /** Canvas sizes to try, largest first: browsers (phones above all) differ in how big a canvas they allow. */
 const PIXEL_LIMITS = [MAX_OUTPUT_PIXELS, 16_777_216, 8_294_400, 4_194_304, 2_073_600];
 
-/** Opens a canvas and proves it really works at that size — an oversized canvas fails silently and draws nothing. */
-function openCanvas(width: number, height: number): Surface | null {
+/**
+ * Opens a canvas and proves it really works at that size — an oversized canvas fails silently and draws nothing.
+ * `readback` is for canvases whose pixels are read back often: the browser then keeps them where reading is fast.
+ */
+function openCanvas(width: number, height: number, readback = false): Surface | null {
   try {
     const canvas = document.createElement("canvas");
     canvas.width = width;
     canvas.height = height;
-    const ctx = canvas.getContext("2d");
+    const ctx = canvas.getContext("2d", readback ? { willReadFrequently: true } : undefined);
     if (!ctx) return null;
     ctx.fillStyle = "#000";
     ctx.fillRect(width - 1, height - 1, 1, 1);
@@ -97,6 +105,70 @@ function toBlob(canvas: HTMLCanvasElement, type: "image/png" | "image/jpeg", qua
 
 function aborted(): DOMException {
   return new DOMException("Cancelled", "AbortError");
+}
+
+/** A pause that lets the page repaint and react between two pieces of work. */
+const breathe = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+/**
+ * Redraws the cut-out's edge from the photo itself (see refine.ts) and cuts the photo with it.
+ * `out` holds the photo, untouched; afterwards it is see-through where the background was.
+ */
+async function sharpenEdges(out: Surface, bitmap: ImageBitmap, mask: Surface, signal?: AbortSignal): Promise<void> {
+  const width = out.canvas.width;
+  const height = out.canvas.height;
+  const work = fitSide(width, height, REFINE.workSide);
+  const detail = fitSide(width, height, REFINE.detailSide);
+  let workSurface: Surface | null = null;
+  let maskSurface: Surface | null = null;
+  let detailSurface: Surface | null = null;
+  const open = (size: Size) => {
+    const surface = openCanvas(size.width, size.height, true);
+    if (!surface) throw new RemoveBgError("OUT_OF_MEMORY");
+    surface.ctx.imageSmoothingEnabled = true;
+    surface.ctx.imageSmoothingQuality = "high";
+    return surface;
+  };
+  try {
+    // The rules, worked out on a small copy of the photo and the model's mask stretched to the same size.
+    workSurface = open(work);
+    workSurface.ctx.drawImage(bitmap, 0, 0, work.width, work.height);
+    const guide = workSurface.ctx.getImageData(0, 0, work.width, work.height);
+    maskSurface = open(work);
+    maskSurface.ctx.drawImage(mask.canvas, 0, 0, work.width, work.height);
+    const stretched = maskSurface.ctx.getImageData(0, 0, work.width, work.height).data;
+    const alpha = new Uint8Array(work.width * work.height);
+    for (let i = 0, j = 3; i < alpha.length; i++, j += 4) alpha[i] = stretched[j]!;
+    release(maskSurface);
+    maskSurface = null;
+
+    await breathe();
+    if (signal?.aborted) throw aborted();
+    const plan = planRefinement(guide.data, alpha, work.width, work.height);
+
+    // The new edge, drawn on a bigger copy.
+    await breathe();
+    if (signal?.aborted) throw aborted();
+    const sameSize = detail.width === work.width && detail.height === work.height;
+    detailSurface = sameSize ? workSurface : open(detail);
+    if (!sameSize) detailSurface.ctx.drawImage(bitmap, 0, 0, detail.width, detail.height);
+    const pixels = sameSize ? guide : detailSurface.ctx.getImageData(0, 0, detail.width, detail.height);
+    applyRefinement(pixels.data, detail.width, detail.height, plan);
+    detailSurface.ctx.putImageData(pixels, 0, 0);
+
+    // The photo at full size, kept only where the new edge says so.
+    await breathe();
+    if (signal?.aborted) throw aborted();
+    out.ctx.globalCompositeOperation = "destination-in";
+    out.ctx.imageSmoothingEnabled = true;
+    out.ctx.imageSmoothingQuality = "high";
+    out.ctx.drawImage(detailSurface.canvas, 0, 0, width, height);
+    out.ctx.globalCompositeOperation = "source-over";
+  } finally {
+    release(workSurface);
+    release(maskSurface);
+    if (detailSurface !== workSurface) release(detailSurface);
+  }
 }
 
 // ── worker ──────────────────────────────────────────────────────────────────
@@ -230,7 +302,7 @@ export async function removeBackground(file: File, options: RemoveOptions = {}):
     }
     if (!out || !target) throw new RemoveBgError("OUT_OF_MEMORY");
 
-    // 4. Original pixels, kept only where the mask says so. The canvas scales the mask smoothly to full size.
+    // 4. Original pixels, kept only where the mask says so.
     maskSurface = openCanvas(result.width, result.height);
     if (!maskSurface) throw new RemoveBgError("OUT_OF_MEMORY");
     const maskImage = maskSurface.ctx.createImageData(result.width, result.height);
@@ -238,11 +310,27 @@ export async function removeBackground(file: File, options: RemoveOptions = {}):
     maskSurface.ctx.putImageData(maskImage, 0, 0);
 
     out.ctx.drawImage(bitmap, 0, 0, target.width, target.height);
-    out.ctx.globalCompositeOperation = "destination-in";
-    out.ctx.imageSmoothingEnabled = true;
-    out.ctx.imageSmoothingQuality = "high";
-    out.ctx.drawImage(maskSurface.canvas, 0, 0, target.width, target.height);
-    out.ctx.globalCompositeOperation = "source-over";
+    let sharpened = false;
+    if (REFINE.enabled) {
+      try {
+        await sharpenEdges(out, bitmap, maskSurface, signal);
+        sharpened = true;
+      } catch (error) {
+        if ((error as Error | null)?.name === "AbortError") throw error;
+        // No room for the extra step on this device: start again from the photo and use the plain mask below.
+        out.ctx.globalCompositeOperation = "source-over";
+        out.ctx.clearRect(0, 0, target.width, target.height);
+        out.ctx.drawImage(bitmap, 0, 0, target.width, target.height);
+      }
+    }
+    if (!sharpened) {
+      // The canvas stretches the small mask smoothly to full size: correct, but soft on a big photo.
+      out.ctx.globalCompositeOperation = "destination-in";
+      out.ctx.imageSmoothingEnabled = true;
+      out.ctx.imageSmoothingQuality = "high";
+      out.ctx.drawImage(maskSurface.canvas, 0, 0, target.width, target.height);
+      out.ctx.globalCompositeOperation = "source-over";
+    }
 
     const blob = await toBlob(out.canvas, "image/png");
 
@@ -268,6 +356,7 @@ export async function removeBackground(file: File, options: RemoveOptions = {}):
       sourceWidth,
       sourceHeight,
       scaled: target.scaled,
+      sharpened,
       engine: result.engine,
       ms: result.ms,
       kept: keptShare(result.mask),

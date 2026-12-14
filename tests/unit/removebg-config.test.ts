@@ -109,6 +109,12 @@ describe("remove background: file checks", () => {
     expect(checkFile({ name: "a.jpg", type: "image/jpeg", size: 0 })).toEqual({ ok: false, code: "NOT_IMAGE" });
     expect(checkFile({ name: "a.jpg", type: "image/jpeg", size: MAX_FILE_BYTES + 1 })).toEqual({ ok: false, code: "TOO_LARGE" });
   });
+
+  it("takes photos up to 50 MB, and says so", () => {
+    expect(MAX_FILE_BYTES).toBe(50 * 1024 * 1024);
+    expect(checkFile({ name: "big.png", type: "image/png", size: 50 * 1024 * 1024 })).toEqual({ ok: true });
+    expect(ERROR_TEXT.TOO_LARGE.message).toContain("50 MB");
+  });
 });
 
 describe("remove background: error messages", () => {

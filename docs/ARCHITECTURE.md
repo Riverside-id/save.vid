@@ -71,7 +71,8 @@ Desain (`lib/server/tiktok.ts`, `app/api/tiktok/route.ts`):
 
 ```
 foto ──▶ salinan kecil 512×512 ──▶ Web Worker (model AI) ──▶ mask
-foto asli + mask ──▶ canvas seukuran foto ──▶ PNG transparan (atau di atas warna → PNG/JPG)
+foto + mask ──▶ tepi digambar ulang dari foto itu sendiri (refine.ts) ──▶ mask tajam
+foto asli + mask tajam ──▶ canvas seukuran foto ──▶ PNG transparan (atau di atas warna → PNG/JPG)
 ```
 
 - **Foto tidak pernah diunggah.** Tidak ada route server untuk fitur ini. Yang diambil dari internet hanya berkas model (Hugging Face, ± 94 MB) dan runtime ONNX (jsDelivr, ± 5 MB saat diunduh) — sekali saja, lalu disimpan cache browser (diperiksa lewat Cache API: bobot model diambil dari revisi yang dikunci).
@@ -79,8 +80,16 @@ foto asli + mask ──▶ canvas seukuran foto ──▶ PNG transparan (atau d
 - **Model:** `studioludens/birefnet-lite-512` (BiRefNet lite, lisensi MIT), bobot 16-bit, dikunci ke satu revisi (`MODEL.revision`). Dipilih setelah dibandingkan dengan ORMBG pada foto yang sama: ORMBG bagus untuk orang, tetapi benda (gitar) jadi setengah tembus pandang. RMBG-1.4/2.0 (non-komersial) dan konversi ISNet (AGPL) tidak dipakai karena lisensinya.
 - **Dua mesin, satu berkas model:** WebGPU bila browser mendukung (perlu `shader-f16`), jika tidak WebAssembly. Bila WebGPU gagal atau mengembalikan mask kosong, worker otomatis mengulang di WebAssembly dan halaman memberi tahu.
 - **Perapian mask** (`cleanMask`): sisa kabut latar dijadikan 0 dan subjek dijadikan 255 penuh; tepi lembut di antaranya dibiarkan.
+- **Tepi tajam** (`lib/removebg/refine.ts`, berlaku untuk semua ukuran foto): mask 512 px yang direntangkan ke foto besar menghasilkan pita kabur selebar belasan piksel, sedikit meleset dari tepi asli. Pita itu digambar ulang dari fotonya sendiri:
+  1. Pada salinan kerja (sisi terpanjang ≤ 1024 px) tiap jendela kecil mendapat aturan garis lurus "alpha = a·warna + b" yang paling cocok dengan mask di situ (*guided filter*, He dkk.).
+  2. Tiap aturan diberi bobot sebesar bagian mask yang bisa dijelaskannya. Di tempat foto punya tepi jelas, aturan itu yang dipakai; di tempat tidak ada tepi (baju putih di depan tembok putih) mask model dipakai apa adanya — jadi tidak pernah mengarang tepi.
+  3. Diulang tiga putaran; di antara putaran, garis luar dipertegas hanya di tempat foto mendukungnya, sehingga tiap putaran menariknya lebih dekat ke tepi asli.
+  4. Aturan diterapkan ke salinan detail (sisi terpanjang ≤ 2560 px), lalu piksel nyasar akibat butiran foto dibuang (nilai tengah 3×3). Foto ukuran penuh dipotong dengan hasil itu. Menggambar tepi langsung di ukuran penuh sudah dicoba: sedikit lebih tajam di foto buatan, tetapi di foto asli yang berbutir tepinya jadi berbintik.
+  
+  Jauh dari tepi tidak ada hitungan (langsung 0 atau 255). Bila langkah ini gagal di suatu perangkat (mis. kehabisan memori), mesin kembali ke mask biasa dan hasil tetap keluar.
 - **Canvas di ponsel:** ukuran canvas maksimum berbeda-beda dan kegagalannya diam-diam, jadi mesin menguji canvas dulu dan turun bertahap (25 → 16,7 → 8,3 → 4,2 → 2,1 MP) sampai ada yang benar-benar berfungsi.
-- **Batas yang diketahui:** mask berasal dari 512 px, jadi pada foto sangat besar tepi potongan agak lembut bila diperbesar penuh (terukur ± 14–20 px pada lebar 3200 px) dan detail halus (rambut lepas, kaca) bisa hilang. WebAssembly berjalan satu thread (multi-thread butuh header COOP/COEP, belum dipasang).
+- **Batas ukuran:** file sampai 50 MB (`MAX_FILE_MB`); dimensi foto bebas, hasil di atas 25 MP diperkecil ke 25 MP dan halaman mengatakannya.
+- **Batas yang diketahui:** model tetap melihat foto pada 512 px, jadi apa yang salah dikenali model (benda latar yang dianggap subjek, panel bola yang terhapus) tidak bisa diperbaiki oleh penajaman tepi. Helai rambut lepas yang sangat tipis bisa ikut terpotong — pada foto kecil terlihat sedikit lebih banyak daripada sebelum ada penajaman. Di tempat warna subjek dan latar hampir sama, tepi tetap selembut mask model. Pada foto di atas 2560 px tepi baru direntangkan dari salinan detail, jadi lebarnya beberapa piksel, bukan satu. WebAssembly berjalan satu thread (multi-thread butuh header COOP/COEP, belum dipasang).
 - **Build:** paket `@huggingface/transformers` ikut membawa `onnxruntime-node`, yang saat install di Linux mengunduh biner CUDA ratusan MB. Fitur ini hanya berjalan di browser, jadi `vercel.json` memasang `ONNXRUNTIME_NODE_INSTALL=skip` — build lebih cepat dan tidak bergantung pada unduhan yang tidak dipakai.
 - **Pihak ketiga:** `huggingface.co` dan `cdn.jsdelivr.net` melihat alamat IP pengunjung saat unduhan pertama (seperti CDN mana pun), tetapi tidak pernah menerima fotonya.
 
