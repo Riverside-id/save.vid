@@ -1,7 +1,8 @@
 import { ArrowDownToLine } from "lucide-react";
 import { cn } from "./cn";
 
-export function Logo({ className }: { className?: string }) {
+/** `compact` drops the name on the narrowest phones, where the navbar has no room for it. */
+export function Logo({ className, compact = false }: { className?: string; compact?: boolean }) {
   return (
     <span className={cn("inline-flex items-center gap-2.5", className)}>
       <span
@@ -10,7 +11,7 @@ export function Logo({ className }: { className?: string }) {
       >
         <ArrowDownToLine className="size-5" strokeWidth={2.5} />
       </span>
-      <span className="text-[17px] font-extrabold tracking-tight">
+      <span className={cn("text-[17px] font-extrabold tracking-tight", compact && "max-[359px]:hidden")}>
         Social <span className="text-brand-soft">Saver</span>
       </span>
     </span>

@@ -59,13 +59,13 @@ export interface RemoveOptions {
   prefer?: EngineKind | "auto";
 }
 
-type Surface = { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D };
+export type Surface = { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D };
 
 /**
  * Opens a canvas and proves it really works at that size — an oversized canvas fails silently and draws nothing.
  * `readback` is for canvases whose pixels are read back often: the browser then keeps them where reading is fast.
  */
-function openCanvas(width: number, height: number, readback = false): Surface | null {
+export function openCanvas(width: number, height: number, readback = false): Surface | null {
   try {
     const canvas = document.createElement("canvas");
     canvas.width = width;
@@ -83,13 +83,13 @@ function openCanvas(width: number, height: number, readback = false): Surface | 
 }
 
 /** Gives the canvas memory back right away instead of waiting for garbage collection. */
-function release(surface: Surface | null): void {
+export function release(surface: Surface | null): void {
   if (!surface) return;
   surface.canvas.width = 0;
   surface.canvas.height = 0;
 }
 
-function toBlob(canvas: HTMLCanvasElement, type: "image/png" | "image/jpeg", quality?: number): Promise<Blob> {
+export function toBlob(canvas: HTMLCanvasElement, type: "image/png" | "image/jpeg", quality?: number): Promise<Blob> {
   return new Promise((resolve, reject) => {
     try {
       canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new RemoveBgError("OUT_OF_MEMORY", "The image could not be encoded"))), type, quality);
@@ -99,12 +99,12 @@ function toBlob(canvas: HTMLCanvasElement, type: "image/png" | "image/jpeg", qua
   });
 }
 
-function aborted(): DOMException {
+export function aborted(): DOMException {
   return new DOMException("Cancelled", "AbortError");
 }
 
 /** A pause that lets the page repaint and react between two pieces of work. */
-const breathe = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+export const breathe = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
 /**
  * Redraws the cut-out's edge from the photo itself (see refine.ts) and cuts the photo with it.
@@ -183,7 +183,7 @@ function dropWorker(): void {
   worker = null;
 }
 
-interface MaskResult {
+export interface MaskResult {
   mask: Uint8Array;
   width: number;
   height: number;
@@ -191,8 +191,25 @@ interface MaskResult {
   ms: number;
 }
 
-function requestMask(pixels: ArrayBuffer, size: number, options: RemoveOptions): Promise<MaskResult> {
-  const { onProgress, signal, prefer = "auto" } = options;
+/** What the worker is doing with a job, as it happens. */
+export type WorkerStep =
+  /** `total` is 0 until the download size is known (or when the model is already in the browser's cache). */
+  | { phase: "loading"; engine: EngineKind; loaded: number; total: number; retrying: boolean }
+  | { phase: "working"; engine: EngineKind; retrying: boolean };
+
+interface AskOptions {
+  signal?: AbortSignal;
+  prefer?: EngineKind | "auto";
+  onStep?: (step: WorkerStep) => void;
+}
+
+/** Sends one job to the worker and waits for its answer. `answer` returns the result once the right message has come. */
+function ask<T>(
+  options: AskOptions,
+  build: (id: number, prefer: EngineKind | "auto") => { request: WorkerRequest; transfer: Transferable[] },
+  answer: (message: WorkerResponse) => T | undefined,
+): Promise<T> {
+  const { onStep, signal, prefer = "auto" } = options;
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(aborted());
     const id = nextId++;
@@ -216,16 +233,19 @@ function requestMask(pixels: ArrayBuffer, size: number, options: RemoveOptions):
       if (!m || m.id !== id) return;
       if (m.type === "status") {
         engine = m.engine;
-        onProgress?.(m.phase === "loading" ? { phase: "loading", engine, loaded: 0, total: 0, retrying } : { phase: "removing", engine, retrying });
+        onStep?.(m.phase === "loading" ? { phase: "loading", engine, loaded: 0, total: 0, retrying } : { phase: "working", engine, retrying });
       } else if (m.type === "download") {
-        onProgress?.({ phase: "loading", engine, loaded: m.loaded, total: m.total, retrying });
+        onStep?.({ phase: "loading", engine, loaded: m.loaded, total: m.total, retrying });
       } else if (m.type === "fallback") {
         retrying = true;
-      } else if (m.type === "mask") {
-        done();
-        resolve({ mask: new Uint8Array(m.mask), width: m.width, height: m.height, engine: m.engine, ms: m.ms });
       } else if (m.type === "error") {
         fail(m.detail);
+      } else {
+        const result = answer(m);
+        if (result !== undefined) {
+          done();
+          resolve(result);
+        }
       }
     };
     const onError = (event: ErrorEvent) => fail(event.message || "The worker stopped unexpectedly");
@@ -237,9 +257,35 @@ function requestMask(pixels: ArrayBuffer, size: number, options: RemoveOptions):
     w.addEventListener("message", onMessage);
     w.addEventListener("error", onError);
     signal?.addEventListener("abort", onAbort);
-    const request: WorkerRequest = { type: "run", id, pixels, size, prefer };
-    w.postMessage(request, [pixels]);
+    const { request, transfer } = build(id, prefer);
+    w.postMessage(request, transfer);
   });
+}
+
+/** Asks the model where the subject is: a mask for a `size` × `size` copy of the photo (RGBA pixels). */
+export function requestMask(pixels: ArrayBuffer, size: number, options: AskOptions): Promise<MaskResult> {
+  return ask(
+    options,
+    (id, prefer) => ({ request: { type: "run", id, pixels, size, prefer }, transfer: [pixels] }),
+    (m) => (m.type === "mask" ? { mask: new Uint8Array(m.mask), width: m.width, height: m.height, engine: m.engine, ms: m.ms } : undefined),
+  );
+}
+
+/**
+ * Asks the other model to redraw part of a `size` × `size` square (RGBA pixels): wherever `mask` is above 0.
+ * Used by Separate elements for the background an element leaves behind.
+ */
+export function requestFill(
+  pixels: ArrayBuffer,
+  mask: ArrayBuffer,
+  size: number,
+  options: AskOptions,
+): Promise<{ pixels: Uint8ClampedArray; engine: EngineKind; ms: number }> {
+  return ask(
+    options,
+    (id, prefer) => ({ request: { type: "fill", id, pixels, mask, size, prefer }, transfer: [pixels, mask] }),
+    (m) => (m.type === "filled" ? { pixels: new Uint8ClampedArray(m.pixels), engine: m.engine, ms: m.ms } : undefined),
+  );
 }
 
 /**
@@ -310,7 +356,16 @@ export async function removeBackground(file: File, options: RemoveOptions = {}):
     release(input);
 
     // 2. The mask, from the worker — then tidied: no haze left behind, a solid subject.
-    const result = await requestMask(pixels, side, options);
+    const result = await requestMask(pixels, side, {
+      signal,
+      prefer: options.prefer,
+      onStep: (step) =>
+        onProgress?.(
+          step.phase === "loading"
+            ? { phase: "loading", engine: step.engine, loaded: step.loaded, total: step.total, retrying: step.retrying }
+            : { phase: "removing", engine: step.engine, retrying: step.retrying },
+        ),
+    });
     if (signal?.aborted) throw aborted();
     onProgress?.({ phase: "finishing" });
     cleanMask(result.mask);

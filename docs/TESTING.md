@@ -12,6 +12,8 @@ Yang dicakup antara lain: validasi URL (termasuk input berbahaya), token HMAC li
 
 Remove BG: `tests/unit/removebg-config.test.ts` (ukuran keluaran: ukuran asli selalu dicoba lebih dulu tanpa batas dari kami, lalu langkah turun untuk perangkat yang tidak sanggup; lencana HD yang jujur, nama file, pemeriksaan file termasuk batas 50 MB, klasifikasi error, perapian mask, model terkunci ke satu revisi), `tests/unit/removebg-refine.test.ts` (penajaman tepi: rata-rata jendela, garis luar yang lembut dan meleset pindah ke tepi asli foto, tiap putaran makin dekat, foto tanpa tepi → mask tidak diubah, tekstur acak tidak jadi lubang, tepi miring, butiran tidak meninggalkan piksel nyasar, salinan detail lebih besar dari salinan kerja) dan `tests/components/remove-bg.test.tsx` (alur halaman dengan mesin di-mock: pilih/tempel foto, progres, batal, error, latar warna, unduh PNG/JPG — termasuk JPG berlatar putih saat latar transparan). Mesin aslinya (canvas, worker, model AI) butuh browser sungguhan, jadi diuji manual — lihat bagian di bawah.
 
+Separate Elements: `tests/unit/separate-analyze.test.ts` (hitungannya, pada larik piksel biasa: latar polos atau bukan, kepadatan tiap piksel, pembagian menjadi elemen dalam urutan membaca, pengelompokan, serpihan dan bintik JPG, daerah yang dilingkupi elemen, garis luar yang digambar ulang pada ukuran penuh tanpa sisa warna latar, isian halus yang membawa gradasi melewati lubang, tambalan dengan butiran latar, rencana kotak gambar ulang), `tests/unit/separate-png.test.ts` (PNG yang ditulis sendiri terbaca kembali piksel demi piksel, termasuk warna piksel pucat), `tests/unit/separate-config.test.ts` (nama file yang aman, pengaturan, model kedua terkunci ke satu revisi, dan `isBlownOut`: hasil gambar ulang yang rusak ditolak, sedangkan pola hitam-putih dan kilau terang diterima) dan `tests/components/separate-elements.test.tsx` (alur halaman dengan mesin di-mock: pilih/tempel gambar, progres kedua model, batal, error, bagi ulang, *See-through* / *Filled*, *By colour* / *By AI* termasuk batal dan gagal tanpa kehilangan hasil, unduh PNG/JPG/ZIP, gambar yang sudah transparan, tidak ada elemen). Mesin aslinya butuh browser sungguhan — lihat "Uji nyata Separate Elements" di bawah.
+
 ## Uji nyata (lokal, 23 Nov 2026)
 
 Dijalankan dari mesin developer (IP residensial) terhadap postingan publik. **Belum diverifikasi dari IP Vercel** — lakukan setelah deploy preview (lihat bawah).
@@ -157,6 +159,43 @@ Sebelumnya tombol "Download JPG" hanya muncul setelah warna latar dipilih. Sekar
 | **Situs online** (`save-vid-six.vercel.app/remove-bg`, setelah deploy `91283e2`) | ✅ kedua tombol tampil dengan keterangannya; latar transparan → Download JPG memberi `image/jpeg` 2848×4272 px (0,60 MB) berlatar putih murni dalam 0,5 s; tautan PNG transparan tetap ada; tanpa error di konsol. Pratinjau Vercel sebelumnya: build lolos, halaman menyajikan FAQ baru (`vercel curl`) |
 
 **Belum diuji:** ponsel sungguhan, Safari dan Firefox.
+
+## Uji nyata Separate Elements (lokal, 16 Des 2026)
+
+Dijalankan di browser berbasis Chromium 156 pada Mac Intel 4 inti (WebGPU tersedia, grafis Intel), lewat server dev lokal kecuali disebut lain. Angka waktu berlaku untuk mesin ini saja. **Gambar ujinya buatan**: digambar di halaman uji dengan kanvas (bentuk, huruf, gradasi, tekstur), supaya latar yang benar diketahui pasti dan bisa dibandingkan piksel demi piksel. Satu-satunya foto asli adalah foto contoh 512×512 px bawaan macOS (burung hantu). Unduhan dicegat di halaman uji dan diperiksa isinya, tidak disimpan ke disk.
+
+**Latar polos** (lembar "stiker": lingkaran, kotak, cincin, bintang, tulisan "Hi", wajah bergaris luar, segitiga bergradasi, tulisan kecil, dua bentuk bertumpuk, satu bintik 3 px):
+
+| Kasus | Hasil |
+|---|---|
+| PNG 2000×1400 px, latar putih | ✅ 11 elemen dalam 2,9 s, tanpa AI dan tanpa unduhan; bintik 3 px tidak masuk daftar dan halaman mengatakannya; dua bentuk bertumpuk keluar sebagai satu elemen (sesuai aturan) |
+| Garis luar elemen | ✅ sudut alpha 0, tengah alpha 255 dengan warna persis aslinya; piksel tepi setengah padat hanya 0,2–1,3 % dan warnanya rata-rata 9 tingkat dari warna elemen (kalau putih latar tertinggal, selisihnya di atas 100) |
+| Latar yang tersisa, latar putih | ✅ 2000×1400 px, **semua piksel putih murni** (selisih terbesar 0) |
+| JPG 4000×2800 px (11,2 MP, di atas salinan telaah 2560 px), latar bergradasi | ✅ 11 elemen dalam 5,6 s; latar 4000×2800 px, selisih dari gradasi aslinya rata-rata 0,9 dan paling besar 5 tingkat (dari 255), tidak ada piksel di atas 8 |
+| Garis luar pada JPG itu | ⚠️ tidak ada piksel padat yang warnanya meleset, tetapi ± 10 % piksel tepi setengah padat warnanya meleset lebih dari 40 tingkat (riak JPG, dan garis luar direntangkan dari salinan telaah) |
+| *Every piece* / *Balanced* / *Groups* | ✅ 17 / 11 / 9 elemen; pada *Groups* "Hi" menjadi satu elemen. Pada *Balanced* titik huruf "i" setinggi 300 px keluar terpisah dari batangnya (jaraknya lebih besar dari 0,8 % sisi gambar); tulisan kecil "sticker" tetap satu elemen |
+| *See-through* → *Filled* | ✅ 0,6 s; bagian dalam wajah bergaris luar berubah dari tembus pandang menjadi putih padat, jumlah elemen tetap |
+| PNG yang sudah transparan, 1600×1120 px | ✅ 11 elemen dalam 0,3 s lewat transparansinya sendiri; tidak ada bagian latar, dan ZIP hanya berisi elemen |
+| Unduh JPG (elemen dan latar) | ✅ `image/jpeg`, ukuran sama, sudut putih murni, nama `…-element-01.jpg` / `…-background.jpg` |
+| Unduh semua (ZIP), sebagai PNG lalu JPG | ✅ berisi semua elemen bernomor urut ditambah latar, dengan akhiran yang dipilih |
+
+**Foto dan latar bertekstur:**
+
+| Kasus | Hasil |
+|---|---|
+| Foto asli 512×512 px (burung hantu) | ✅ lewat model AI (WebGPU): 1 elemen, latar terisi halus; 23,6 s termasuk memuat model |
+| Tekstur buatan mirip serat kayu 1600×1200 px dengan tiga bentuk di atasnya | ✅ dikenali bukan latar polos; model menemukan 3 elemen; kedua kotak latar digambar ulang model kedua |
+| **Model kedua lewat WebGPU di mesin ini** | ❌ → ✅ lubang keluar putih berbintik ungu (nilai rata-rata di dalam lubang 249 dari 255), tanpa galat. Lewat WebAssembly (`?engine=cpu`) hasilnya benar (rata-rata 147, sekeliling 136). Sekarang hasil seperti itu dikenali (`isBlownOut`), kotaknya diulang lewat WebAssembly, dan halaman menulis "Fast mode didn't work on this device — switching to the compatible mode." |
+| Urutan warna model kedua | Merah-hijau-biru: rata-rata warna di lubang besar (175, 155, 123) dan (177, 155, 123) padahal aslinya (180, 140, 90), jadi keabu-abuan. Biru-hijau-merah (urutan OpenCV, dipakai sekarang): (182, 149, 100) dan (173, 144, 101). Lubang kecil: (183, 143, 91) terhadap (181, 141, 91). Daerah yang tidak disentuh: selisih rata-rata 2,5 (kompresi JPG gambar uji) |
+| Mutu latar yang digambar ulang | ⚠️ garis tekstur diteruskan melewati lubang, tetapi di lubang besar bagian tengahnya lebih pucat dan lebih lembut daripada sekelilingnya (selisih rata-rata per piksel 13–18 tingkat; butiran acak gambar uji tidak bisa ditiru persis). Halaman memperingatkannya |
+| Waktu, tekstur itu | Model pertama 4,5–21 s. Gambar ulang 2 kotak lewat WebAssembly: ± 61 s termasuk memuat model. Dengan percobaan WebGPU yang gagal lebih dulu: ± 101 s, total 116 s dari gambar dipilih sampai hasil tampil. Kunjungan pertama juga mengunduh 88 MB |
+| *By colour* → *By AI* pada gambar berlatar putih | ✅ progres tampil di tempat, hasil lama tetap terlihat dan tombol lain mati sampai selesai (16 s); 2 elemen yang sama, ukurannya berbeda paling banyak 2 px. Kembali ke *By colour*: 1,0 s (sudah ditelaah) |
+| Batal di tengah *By AI* | ✅ hasil *By colour* tetap utuh dan tetap terpilih |
+| Lebar ponsel 320 px (beranda, Remove BG, Separate) | ✅ menu atas muat tanpa geser ke samping; logo tanpa tulisan, dua tombol di beranda, satu di halaman lain |
+| Remove BG setelah worker dipakai bersama | ✅ foto 512×512 → PNG 512×512, tepi tajam (`data-edges="sharp"`), 16 s termasuk memuat model |
+| Build produksi (`next build` + `next start`), dibuka lewat tautan di beranda | ✅ lembar latar putih 2000×1400 px: 7 elemen dalam 2,4 s, latar putih murni di semua piksel, elemen pertama 348×348 px dengan sudut alpha 0. Tekstur 1600×1200 px: 3 elemen, latar digambar ulang (`fill=ai`), peralihan otomatis dari WebGPU ke WebAssembly terjadi juga di sini, warna lubang sama persis dengan hasil server dev; 126 s termasuk mengunduh kedua model di alamat baru. Tanpa error di konsol |
+
+**Belum diuji:** ponsel sungguhan (Android/iPhone), Safari dan Firefox, perangkat bermemori kecil. Model kedua lewat WebGPU belum pernah terlihat memberi hasil benar di mesin mana pun: di satu-satunya mesin uji ia gagal dan jalur cadangannya yang bekerja. Foto asli dengan beberapa benda (meja, produk) belum dicoba — hanya satu foto asli berisi satu subjek; mutu gambar ulang latar pada foto sungguhan belum dinilai. Gambar dengan lebih dari 80 elemen, gambar di atas 11 MP, dan batas file 50 MB (diuji otomatis saja) juga belum.
 
 ## Uji setelah deploy preview Vercel
 

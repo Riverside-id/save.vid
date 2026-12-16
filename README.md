@@ -1,6 +1,6 @@
 # Social Saver
 
-**Save Your Favorite Moments.** Website untuk menyimpan video dan foto dari postingan **publik** Instagram, TikTok, dan Pinterest: tempel link → lihat preview → unduh file asli. Ada juga **Remove BG**: hapus latar foto sendiri dengan hasil PNG transparan seukuran foto aslinya (HD), diproses di browser.
+**Save Your Favorite Moments.** Website untuk menyimpan video dan foto dari postingan **publik** Instagram, TikTok, dan Pinterest: tempel link → lihat preview → unduh file asli. Ada juga **Remove BG**: hapus latar foto sendiri dengan hasil PNG transparan seukuran foto aslinya (HD), dan **Separate Elements**: satu gambar berisi banyak benda dipecah menjadi satu PNG transparan per elemen plus latarnya yang sudah bersih. Keduanya diproses di browser; gambarnya tidak diunggah.
 
 Tema Black & Pink · Next.js (App Router) + TypeScript + Tailwind CSS · Python (yt-dlp) · siap di-deploy ke Vercel.
 
@@ -20,6 +20,7 @@ Tema Black & Pink · Next.js (App Router) + TypeScript + Tailwind CSS · Python 
 | Pinterest | Pin yang menyematkan YouTube/Vimeo | ❌ tidak didukung |
 | Semua | Video → audio (MP3 / M4A) | ✅ MP3 (LAME VBR) atau M4A audio asli tanpa encode ulang |
 | Foto sendiri | Hapus latar / Remove BG (`/remove-bg`) | ✅ PNG transparan seukuran foto asli dengan tepi yang dipertajam dari fotonya sendiri; unduh sebagai PNG atau JPG (JPG tidak bisa transparan, jadi berlatar putih atau warna pilihan); tanpa batas ukuran hasil (diuji sampai 19000×12667 px / 240 MP di Chrome desktop, 14 Des 2026 — belum di ponsel); file sampai 50 MB; foto tidak diunggah |
+| Gambar sendiri | Pisahkan elemen / Separate Elements (`/separate-elements`) | ✅ tiap elemen jadi PNG transparan sendiri pada resolusi gambar aslinya, plus latar tanpa elemen; unduh satu per satu atau semua dalam ZIP, sebagai PNG atau JPG. Latar polos (stiker, ikon, logo): dipotong berdasarkan warna, tanpa AI, latar terisi persis. Foto: model AI menandai yang menonjol; latar bertekstur digambar ulang model AI kedua (lebih lembut dari foto di sekitarnya, perlu dilihat dulu). Diuji di Chrome desktop 16 Des 2026 — belum di ponsel; di Mac uji, kartu grafisnya salah menghitung model kedua, jadi bagian itu otomatis diulang lewat mode yang lebih lambat |
 
 Detail & bukti: [`docs/TESTING.md`](docs/TESTING.md). Arsitektur & alasan teknis: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
@@ -36,6 +37,7 @@ Detail & bukti: [`docs/TESTING.md`](docs/TESTING.md). Arsitektur & alasan teknis
 | ZIP streaming | `app/api/zip/route.ts` | Node |
 | Video → audio (ffmpeg) | `app/api/audio/route.ts`, `lib/server/audio.ts` | Node + `ffmpeg-static` |
 | Hapus latar foto | `app/remove-bg/`, `components/removebg/`, `lib/removebg/` | **Browser pengunjung** (Web Worker, WebGPU atau WebAssembly) — tanpa server |
+| Pisahkan elemen gambar | `app/separate-elements/`, `components/separate/`, `lib/separate/` | **Browser pengunjung** (hitungan warna di halaman; model AI di Web Worker yang sama dengan Remove BG) — tanpa server |
 | Kontrak API (types) | `lib/types.ts` | — |
 
 ## Menjalankan secara lokal
@@ -90,10 +92,11 @@ Lihat [`.env.example`](.env.example).
 
 ```
 api/                 Vercel Python Function (resolver Instagram) + _lib (validasi, token, rate limit, yt-dlp)
-app/                 Halaman & route handler Next.js (media, zip, tiktok, audio) + halaman remove-bg
-components/          UI reusable (ui/, layout/, home/, downloader/, removebg/)
+app/                 Halaman & route handler Next.js (media, zip, tiktok, audio) + halaman remove-bg dan separate-elements
+components/          UI reusable (ui/, layout/, home/, downloader/, removebg/, separate/)
 lib/                 Types, validasi URL klien, API client, server utils (token, allowlist, upstream, tiktok)
 lib/removebg/        Hapus latar di browser: pengaturan & helper (config), mesin (engine), penajam tepi (refine), worker model AI
+lib/separate/        Pisahkan elemen di browser: pengaturan (config), hitungan warna & latar (analyze), mesin (engine), penulis PNG (png)
 tests/               Vitest (unit, integration, components, fixtures)
 tests_py/            pytest
 shared/              Vektor uji token lintas bahasa
@@ -103,6 +106,6 @@ docs/                Arsitektur & pengujian
 
 ## Pemeliharaan
 
-Remove BG memakai model `studioludens/birefnet-lite-512` (lisensi MIT) yang dikunci ke satu revisi di `lib/removebg/config.ts`; ganti model atau revisi hanya setelah uji nyata di browser (lihat `docs/TESTING.md`).
+Remove BG memakai model `studioludens/birefnet-lite-512` (lisensi MIT) yang dikunci ke satu revisi di `lib/removebg/config.ts`; ganti model atau revisi hanya setelah uji nyata di browser (lihat `docs/TESTING.md`). Separate Elements memakai model yang sama untuk menemukan elemen di foto, dan `opencv/inpainting_lama` (LaMa, lisensi Apache 2.0) untuk menggambar ulang latar, dikunci di `lib/separate/config.ts` (`FILLER`); aturan yang sama berlaku.
 
 Platform sering berubah. Jika ekstraksi Instagram gagal massal: perbarui `yt-dlp` di `requirements.txt`, jalankan `npm run test:py` dan uji live, lalu deploy. Jika struktur halaman TikTok berubah, sesuaikan `lib/server/tiktok.ts` (+ fixture di `tests/fixtures/tiktok.ts`).

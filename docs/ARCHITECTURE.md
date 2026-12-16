@@ -1,6 +1,6 @@
 # Arsitektur & Hasil Investigasi
 
-Dokumen ini mencatat **keputusan arsitektur Social Saver dan alasannya**, berdasarkan pengujian nyata (23 Nov 2026).
+Dokumen ini mencatat **keputusan arsitektur Social Saver dan alasannya**, berdasarkan pengujian nyata (mulai 23 Nov 2026; tiap bagian menyebut tanggal ujinya sendiri bila berbeda).
 
 ## Ringkasan
 
@@ -93,6 +93,39 @@ foto asli + mask tajam ──▶ canvas seukuran foto ──▶ PNG transparan, 
 - **Batas yang diketahui:** model tetap melihat foto pada 512 px, jadi apa yang salah dikenali model (benda latar yang dianggap subjek, panel bola yang terhapus) tidak bisa diperbaiki oleh penajaman tepi. Helai rambut lepas yang sangat tipis bisa ikut terpotong — pada foto kecil terlihat sedikit lebih banyak daripada sebelum ada penajaman. Di tempat warna subjek dan latar hampir sama, tepi tetap selembut mask model. Pada foto di atas 2560 px tepi baru direntangkan dari salinan detail, jadi lebarnya beberapa piksel, bukan satu. WebAssembly berjalan satu thread (multi-thread butuh header COOP/COEP, belum dipasang).
 - **Build:** paket `@huggingface/transformers` ikut membawa `onnxruntime-node`, yang saat install di Linux mengunduh biner CUDA ratusan MB. Fitur ini hanya berjalan di browser, jadi `vercel.json` memasang `ONNXRUNTIME_NODE_INSTALL=skip` — build lebih cepat dan tidak bergantung pada unduhan yang tidak dipakai.
 - **Pihak ketiga:** `huggingface.co` dan `cdn.jsdelivr.net` melihat alamat IP pengunjung saat unduhan pertama (seperti CDN mana pun), tetapi tidak pernah menerima fotonya.
+
+## Pisahkan elemen (Separate Elements) — sepenuhnya di browser
+
+```
+gambar ──▶ salinan telaah (sisi terpanjang ≤ 2560 px)
+        ├─ sudah transparan?   transparansinya sendiri yang menentukan letak elemen
+        ├─ latar polos?        dipotong berdasarkan warna: persis, tanpa AI (analyze.ts)
+        └─ selain itu          model AI Remove BG menandai apa yang menonjol
+elemen ──▶ tiap elemen dipotong dari piksel gambar asli, ukuran penuh ──▶ PNG transparan
+lubang ──▶ isian halus bila sekitarnya polos, model AI kedua bila bertekstur
+        ──▶ latar tanpa elemen, seukuran gambar ──▶ PNG
+```
+
+- **Gambar tidak pernah diunggah**, sama seperti Remove BG; tidak ada route server. Gambar berlatar polos tidak mengunduh apa pun. Foto mengunduh model Remove BG (± 94 MB); model kedua (± 88 MB) baru diunduh saat ada latar bertekstur yang harus digambar ulang.
+- **Tiga cara menemukan elemen** (`lib/separate/engine.ts`, `analyse`), dipilih dari gambarnya:
+  1. *Sudah transparan* (≥ 2 % piksel tembus pandang): transparansi gambar itu sendiri dipakai; tidak ada latar untuk dibersihkan.
+  2. *Latar polos* (`studyBackground`: satu warna, gradasi lembut, atau kertas bersih, dinilai dari tepi gambar): setiap piksel yang tidak bisa dicapai dari tepi lewat warna latar adalah bagian elemen. Tanpa AI, tanpa unduhan.
+  3. *Foto / latar ramai*: mask dari model Remove BG (`birefnet-lite-512`) dengan penajaman tepi yang sama (`refine.ts`).
+  
+  Latar yang tampak polos tetapi sebenarnya foto (meja, tembok: ada bayangan dan noda) dikenali `photoSigns` dan diberi cara 3. Di gambar berlatar polos pengunjung bisa memilih sendiri **By colour** atau **By AI**; pilihan itu hanya ditawarkan bila latarnya memang cukup polos untuk dipotong berdasarkan warna.
+- **Apa itu satu elemen:** semua yang bersentuhan (`labelElements`). Tiga pilihan pengelompokan hanya mengubah jarak maksimum antar-potongan yang masih dianggap satu elemen: 0, 0,8 %, atau 2,5 % dari sisi terpanjang. Elemen diberi nomor dalam urutan membaca. Serpihan di bawah 0,02 % gambar tidak masuk daftar (tetapi tetap dibersihkan dari latar), dan paling banyak 80 elemen dipotong.
+- **Arti "HD" di sini:** letak elemen dihitung di salinan telaah, tetapi setiap file dibuat dari piksel gambar aslinya pada resolusi aslinya; tidak ada yang diperkecil atau diperbesar. Pada gambar di atas 2560 px garis luarnya direntangkan dari salinan itu.
+- **Garis luar bersih di latar polos** (`recut`, `unmix`): karena warna latar di balik tiap piksel diketahui, garis luar digambar ulang dari piksel asli pada ukuran penuh, dan warna latar dikeluarkan dari piksel tepi yang setengah padat (elemen = latar + (piksel − latar) ÷ kepadatan). Tanpa langkah ini potongan dari kertas putih membawa garis pucat di sekelilingnya. Riak kompresi JPG di sepanjang garis luar ikut dikupas.
+- **Daerah yang dilingkupi elemen** (bagian dalam cincin atau huruf O) berwarna latar, dan gambar saja tidak bisa memastikan itu lubang atau isi (putih mata). Karena itu ada pilihan *See-through* / *Filled*, yang hanya muncul bila daerah seperti itu memang ada.
+- **Latar yang tersisa:**
+  - Latar polos: tempat bekas elemen (dilebarkan sedikit agar bayangan garis dan tepi JPG ikut) diisi dari warna di sekitarnya (`smoothFill`, pull–push), lalu butiran latar dikembalikan agar tambalan tidak tampak lebih rata dari sekelilingnya (`fillLayer`).
+  - Foto: tiap lubang dinilai sendiri. Bila cincin di sekelilingnya polos (detail halus ≤ `textureFrom`), isian halus yang dipakai. Bila bertekstur, **LaMa** menggambarnya ulang: satu kotak 512×512 per lubang dengan ruang pandang di sekelilingnya, paling banyak 16 kotak lewat kartu grafis atau 4 lewat WebAssembly; sisanya digambar bersama di satu kotak seluruh gambar. Kotak hasil direntangkan kembali ke ukuran gambar, jadi bagian yang digambar ulang lebih lembut daripada foto di sekitarnya, dan model bisa mengarang detail. Halaman mengatakannya.
+- **Model kedua:** `opencv/inpainting_lama` (LaMa, lisensi Apache 2.0), berkas ONNX `inpainting_lama_2025jan` yang diterbitkan OpenCV, 32-bit, dikunci ke satu revisi (`FILLER`). Berkas itu dibuat untuk OpenCV, jadi masukannya berurutan **biru-hijau-merah** dengan nilai 0–1 dan keluarannya 0–255. Dengan urutan merah-hijau-biru hasilnya tetap berupa gambar, tetapi warnanya bergeser ke abu-abu (terukur 16 Des 2026, lihat `docs/TESTING.md`).
+- **Satu worker untuk dua fitur** (`lib/removebg/worker.ts`): tugas `run` (mask) dan `fill` (gambar ulang). Hanya satu model yang dimuat pada satu waktu, karena memori ponsel terbatas.
+- **Kartu grafis yang salah hitung:** di Mac uji (grafis Intel) WebGPU menjalankan LaMa tanpa galat tetapi mengembalikan lubang putih berbintik ungu, sedangkan WebAssembly benar. Hasil seperti itu dikenali `isBlownOut` (hampir semua nilai di dalam lubang hitam atau putih murni, padahal sekelilingnya tidak) dan kotaknya diulang lewat WebAssembly; sisa halaman itu langsung memakai WebAssembly. Pemeriksaan ini hanya menangkap kegagalan sejelas itu, bukan warna yang sedikit meleset.
+- **Menulis PNG sendiri** (`lib/separate/png.ts`): banyak file kecil ditulis berurutan, dan `canvas.toBlob` menunggu jeda halaman untuk tiap file. Kanvas juga menyimpan warna yang sudah dikalikan transparansinya, sehingga warna piksel tepi yang pucat ikut dibulatkan. Karena itu PNG ditulis langsung dari piksel (filter baris biasa, dipadatkan `CompressionStream` milik browser); kanvas tetap menjadi jalur cadangan untuk elemen di atas 6 MP, latar di atas 16 MP, dan browser lama.
+- **Membagi ulang itu cepat:** hasil telaah disimpan per gambar selama halaman terbuka, jadi mengganti pengelompokan atau *See-through* / *Filled* hanya memotong ulang elemennya. Berpindah antara *By colour* dan *By AI* mengulang bagian yang lambat sekali, lalu keduanya tersimpan.
+- **Batas yang diketahui:** benda yang bersentuhan atau bertumpuk keluar sebagai satu elemen. Bagian elemen yang warnanya sama dengan latar di tepi luarnya ikut terpotong (cangkir putih di kertas putih). Bayangan lembut dan pendar tidak dipisahkan dari elemennya. Di foto, model hanya menandai apa yang menonjol, bukan setiap benda; yang tidak dianggap subjek tetap di latar, dan bayangan elemen yang dibuang tetap ada. Lewat WebAssembly tiap kotak gambar ulang makan waktu sekitar setengah menit di Mac uji. Belum diuji di ponsel.
 
 ## Batas Vercel yang diperhitungkan
 
